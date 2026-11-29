@@ -6,7 +6,12 @@ export function getConnectionString(): string | undefined {
   // The Neon integration on Vercel sets DATABASE_URL (and POSTGRES_URL).
   const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
   // `channel_binding` isn't supported through Neon's pooler by node-postgres.
-  return url?.replace(/([?&])channel_binding=[^&]*&?/, "$1").replace(/[?&]$/, "");
+  // pg already treats require/prefer/verify-ca as verify-full; saying so keeps
+  // that (pg 9 will make them weaker) and stops a warning on every request.
+  return url
+    ?.replace(/([?&])channel_binding=[^&]*&?/, "$1")
+    .replace(/([?&])sslmode=(?:prefer|require|verify-ca)(?=&|$)/, "$1sslmode=verify-full")
+    .replace(/[?&]$/, "");
 }
 
 /** One small pool per function instance (serverless-friendly). */
