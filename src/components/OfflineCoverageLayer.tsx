@@ -38,7 +38,7 @@ async function browsedStreetTiles(): Promise<[number, number, number][]> {
 
 /**
  * While Offline maps is open: what this phone already has. Saved areas in green
- * (kept until removed); maps looked at recently in grey (kept about a week).
+ * (kept until removed); maps looked at recently in grey (up to a week, fewer if many).
  */
 export function OfflineCoverageLayer({ version }: { version: number }) {
   const map = useMap();

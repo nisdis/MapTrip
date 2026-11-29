@@ -87,10 +87,10 @@ export function OfflineMapsSheet({ bounds, isOnline, onShowArea, onAreasChanged 
         <p className="text-xs text-gray-500">Move or zoom the map to choose it.</p>
         <ul className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-600" aria-label="On the map">
           <li className="flex items-center gap-1">
-            <span aria-hidden className="h-3 w-3 rounded-sm border-2 border-highway bg-highway/20" /> Saved
+            <span aria-hidden className="h-3 w-3 rounded-sm border-2 border-highway bg-highway/20" /> Saved: kept until you remove it
           </li>
           <li className="flex items-center gap-1">
-            <span aria-hidden className="h-3 w-3 rounded-sm bg-gray-500/40" /> Looked at recently (works offline about a week)
+            <span aria-hidden className="h-3 w-3 rounded-sm bg-gray-500/40" /> Looked at recently: works offline for up to a week
           </li>
         </ul>
         {est && (
@@ -151,7 +151,7 @@ export function OfflineMapsSheet({ bounds, isOnline, onShowArea, onAreasChanged 
       <div>
         <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Saved areas</p>
         {areas && areas.length === 0 && (
-          <p className="mt-2 text-sm text-gray-500">None yet. Maps you've looked at recently also work offline for about a week.</p>
+          <p className="mt-2 text-sm text-gray-500">None yet. Saved areas stay on this phone until you remove them. Map you've only looked at works offline for up to a week (less if you look at a lot).</p>
         )}
         <ul className="mt-2 space-y-2 pb-20">
           {(areas ?? []).map((a) => (
