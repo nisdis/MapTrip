@@ -93,8 +93,19 @@ async function describe(kind: string, id: string, nameHint: string | null): Prom
   };
 }
 
-/** The built app page: from the function bundle, else from the site, else a tiny redirect page. */
+/**
+ * The built app page. Fetched from the site first: a copy bundled with this
+ * function can be from an older build, and its script files no longer exist
+ * (the page then stays blank). The bundled copy is only a fallback.
+ */
 async function appHtml(origin: string, appUrl: string): Promise<{ html: string; source: string }> {
+  try {
+    const res = await fetch(`${origin}/index.html`, { signal: AbortSignal.timeout(2500), headers: { "Cache-Control": "no-cache" } });
+    const html = await res.text();
+    if (res.ok && html.includes("/assets/")) return { html, source: "fetch" };
+  } catch {
+    /* fall back to the bundled copy */
+  }
   for (const file of [path.join(process.cwd(), "dist", "index.html"), path.join(process.cwd(), "index.html")]) {
     try {
       const html = await readFile(file, "utf8");
@@ -102,13 +113,6 @@ async function appHtml(origin: string, appUrl: string): Promise<{ html: string; 
     } catch {
       /* try the next option */
     }
-  }
-  try {
-    const res = await fetch(`${origin}/index.html`, { signal: AbortSignal.timeout(3000) });
-    const html = await res.text();
-    if (res.ok && html.includes("/assets/")) return { html, source: "fetch" };
-  } catch {
-    /* fall through */
   }
   return {
     html: `<!doctype html><html><head><meta charset="utf-8"><title>Map Trip</title><meta http-equiv="refresh" content="0;url=${escapeHtml(appUrl)}"></head><body><a href="${escapeHtml(appUrl)}">Open in Map Trip</a></body></html>`,
