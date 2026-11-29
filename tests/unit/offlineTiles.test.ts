@@ -44,8 +44,8 @@ describe("how big an area can be saved", () => {
   });
 
   it(`up to ${MAX_AREA_KM} km across; larger areas ask to zoom in`, () => {
-    expect(MAX_AREA_KM).toBe(100);
-    expect(estimateArea({ south: 12.53, west: 77.14, north: 13.42, east: 78.05 }).tooBig).toBe(false); // ~99 x 99 km
-    expect(estimateArea({ south: 12.4, west: 77.0, north: 13.5, east: 78.1 }).tooBig).toBe(true); // ~120 km
+    expect(MAX_AREA_KM).toBe(200);
+    expect(estimateArea({ south: 12.08, west: 76.68, north: 13.86, east: 78.52 }).tooBig).toBe(false); // ~198 x 198 km
+    expect(estimateArea({ south: 11.9, west: 76.5, north: 14.0, east: 78.7 }).tooBig).toBe(true); // ~235 km
   });
 });

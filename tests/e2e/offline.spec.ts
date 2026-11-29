@@ -228,6 +228,44 @@ test("with Offline maps open, the map above can still be moved to choose the are
   await page.mouse.wheel(0, 300);
   await expect.poll(size).toBeGreaterThan(before * 1.5); // the size shown follows the map
   await expect(page.getByLabel("Area name")).toBeVisible(); // and the panel stayed open
+
+  // The frame shows what will be saved: above the panel, with its size; red when too big.
+  const frame = page.getByTestId("offline-area-frame");
+  await expect(frame).toContainText(/km$/);
+  const box = (await frame.boundingBox())!;
+  const sheetTop = (await page.locator("[data-bottom-sheet]").boundingBox())!.y;
+  expect(box.y + box.height).toBeLessThan(sheetTop);
+  for (let i = 0; i < 6; i++) {
+    await page.mouse.wheel(0, 300);
+    await page.waitForTimeout(300);
+  }
+  await expect(frame).toHaveAttribute("data-too-big", "true");
+  await expect(frame).toContainText("Too big: zoom in (at most 200 km)");
+});
+
+test("Offline maps shows on the map what's already saved, by name", async ({ page, context }) => {
+  await context.route(/nominatim\.openstreetmap\.org\/reverse/, (r) => r.fulfill({ json: { address: { city: "Bengaluru" } } }));
+  await context.route(/tiles\.openfreemap\.org\/planet$/, (r) => r.fulfill({ json: { tiles: ["https://tiles.openfreemap.org/planet/20250101/{z}/{x}/{y}.pbf"] } }));
+  await context.route(/tiles\.openfreemap\.org\/planet\/20250101\//, (r) => r.fulfill({ body: Buffer.alloc(100), contentType: "application/x-protobuf" }));
+  await page.goto("/");
+  await page.waitForSelector(".leaflet-container");
+  await fix(page, 12.97, 77.6, 0);
+  await page.waitForTimeout(500);
+  for (let i = 0; i < 4; i++) {
+    await page.locator('button[aria-label="Zoom in"]').click();
+    await page.waitForTimeout(350);
+  }
+  await openMenu(page, "Offline maps");
+  await expect(page.locator(".offline-area-label")).toHaveCount(0);
+  await page.getByLabel("Area name").fill("Indiranagar");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Saved “Indiranagar”" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(".offline-area-label", { hasText: "Indiranagar" })).toBeVisible();
+  // Only while choosing: not on the everyday map.
+  await page.locator('button[aria-label="Close"]').first().click();
+  await expect(page.locator(".offline-area-label")).toHaveCount(0);
+  await openMenu(page, "Offline maps");
+  await expect(page.locator(".offline-area-label", { hasText: "Indiranagar" })).toBeVisible();
 });
 
 test("before the first GPS fix the map shows all of Goa; the fix zooms in to the street", async ({ page, context }) => {
@@ -241,9 +279,13 @@ test("before the first GPS fix the map shows all of Goa; the fix zooms in to the
   await openMenu(page, "Offline maps");
   await expect.poll(() => asked.length).toBeGreaterThan(0);
   const u = new URL(asked[0]);
-  expect(Number(u.searchParams.get("lat"))).toBeCloseTo(15.35, 1);
+  // The middle of the frame (the map above the panel): over Goa.
+  expect(Number(u.searchParams.get("lat"))).toBeGreaterThan(14.9);
+  expect(Number(u.searchParams.get("lat"))).toBeLessThan(16.9);
   expect(Number(u.searchParams.get("lon"))).toBeCloseTo(74.05, 1);
-  await expect(page.getByText(/Zoom in: one area can be at most/)).toBeVisible(); // the whole state is on screen
+  // The whole state is on screen: far more than a street.
+  const wide = (await page.getByText(/km · about/).textContent()) ?? "";
+  expect(Math.max(...(wide.match(/([\d.]+) × ([\d.]+) km/) ?? []).slice(1).map(Number))).toBeGreaterThan(60);
   await page.locator('button[aria-label="Close"]').first().click();
 
   await fix(page, 12.97, 77.6, 0);

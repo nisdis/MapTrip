@@ -67,6 +67,9 @@ import { ChallengesSheet } from "./components/ChallengesSheet";
 import { useExplored } from "./hooks/useExplored";
 import { ExploreCard } from "./components/ExploreCard";
 import { OfflineMapsSheet } from "./components/OfflineMapsSheet";
+import { OfflineAreaFrame, type AreaFrame } from "./components/OfflineAreaFrame";
+import { OfflineAreaOutline } from "./components/OfflineAreaOutline";
+import { OfflineCoverageLayer } from "./components/OfflineCoverageLayer";
 import { ReportsSheet } from "./components/ReportsSheet";
 import { StatsSheet } from "./components/StatsSheet";
 import { PeopleSheet } from "./components/PeopleSheet";
@@ -170,13 +173,13 @@ function App() {
   const nearby = useNearby();
   // Visible map area, for "places in this area" searches.
   const boundsRef = useRef<Bounds | null>(null);
-  // The same, kept up to date on screen while choosing an area to save offline.
-  const [offlineBounds, setOfflineBounds] = useState<Bounds | null>(null);
+  // Choosing an area to save offline: the framed part of the map above the panel.
   const choosingOfflineArea = showSheet && activeTab === "offline";
-  const choosingOfflineRef = useRef(false);
-  choosingOfflineRef.current = choosingOfflineArea;
+  const [offlineFrame, setOfflineFrame] = useState<AreaFrame | null>(null);
+  // Bumped when an area is saved or removed, to redraw what's on the phone.
+  const [offlineVersion, setOfflineVersion] = useState(0);
   useEffect(() => {
-    setOfflineBounds(null); // until the map moves, what's on screen now (not from last time)
+    if (!choosingOfflineArea) setOfflineFrame(null);
   }, [choosingOfflineArea]);
   const [areaMoved, setAreaMoved] = useState(false);
   const auth = useAuth();
@@ -702,7 +705,6 @@ function App() {
   const handleBoundsChange = useCallback(
     (b: Bounds) => {
       boundsRef.current = b;
-      if (choosingOfflineRef.current) setOfflineBounds(b);
       // Flew to a trip from "nearest": list what's there once the map has arrived.
       if (reloadAfterMove.current) {
         reloadAfterMove.current = false;
@@ -949,7 +951,7 @@ function App() {
   return (
     <div className="h-screen w-screen relative bg-gray-100">
       {!isRecorderActive && (
-      <div className="absolute top-0 left-0 w-full z-10 bg-gradient-to-b from-paper/90 to-transparent p-4 pointer-events-none">
+      <div data-map-top-bar className="absolute top-0 left-0 w-full z-10 bg-gradient-to-b from-paper/90 to-transparent p-4 pointer-events-none">
         <div className="max-w-7xl mx-auto pointer-events-auto">
           <div className="flex items-center gap-3">
             <button
@@ -1061,6 +1063,8 @@ function App() {
           }
         />
         <VectorBasemap />
+        {choosingOfflineArea && <OfflineCoverageLayer version={offlineVersion} />}
+        {choosingOfflineArea && <OfflineAreaFrame onChange={setOfflineFrame} />}
         {locationData && <CurrentLocationMarker locationData={locationData} />}
         {selectedLocation && !origin && !destination && (
           <Marker position={selectedLocation.location}>
@@ -1168,7 +1172,7 @@ function App() {
         !showTripView && <SpeedPill locationData={locationData} />
       )}
 
-      {!isRecorderActive && (
+      {!isRecorderActive && !choosingOfflineArea && (
         <CategoryChips
           activeId={nearby.state?.category.id ?? null}
           onSelect={handleSelectCategory}
@@ -1435,6 +1439,8 @@ function App() {
       {showReports && <ReportsSheet onClose={() => setShowReports(false)} />}
       {showStats && <StatsSheet onClose={() => setShowStats(false)} />}
 
+      {choosingOfflineArea && offlineFrame && <OfflineAreaOutline frame={offlineFrame} />}
+
       <BottomSheet
         isOpen={showSheet}
         onClose={handleCloseSheet}
@@ -1510,8 +1516,9 @@ function App() {
         {activeTab === "people" && <PeopleSheet signedIn={!!auth.user} onRequestsChanged={setRequestCount} />}
         {activeTab === "offline" && (
           <OfflineMapsSheet
-            bounds={offlineBounds ?? boundsRef.current}
+            bounds={offlineFrame?.bounds ?? null}
             isOnline={isOnline}
+            onAreasChanged={() => setOfflineVersion((v) => v + 1)}
             onShowArea={(b) => {
               setShowSheet(false);
               setCenter([(b.north + b.south) / 2, (b.east + b.west) / 2]);

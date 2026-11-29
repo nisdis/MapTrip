@@ -184,3 +184,18 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .category-pin { transition: none; }
 }
+
+/* Offline maps: names of saved areas on the map. */
+.leaflet-tooltip.offline-area-label {
+  background: rgba(14, 107, 79, 0.9);
+  border: 0;
+  color: #fff;
+  font-weight: 700;
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  box-shadow: none;
+}
+.leaflet-tooltip.offline-area-label::before {
+  display: none;
+}

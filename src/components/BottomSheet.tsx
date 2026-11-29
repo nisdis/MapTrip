@@ -85,6 +85,7 @@ export function BottomSheet({
         />
       )}
       <div
+        data-bottom-sheet
         className="fixed bottom-0 left-0 right-0 z-50 bg-white rounded-t-2xl shadow-2xl overflow-hidden flex flex-col"
         style={{
           height,

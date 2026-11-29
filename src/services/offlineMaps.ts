@@ -17,11 +17,11 @@ export interface SavedArea {
 }
 
 /**
- * A whole city with its outskirts: Bangalore from the airport to Anekal is
- * ~66 km across (~1,100 tiles, ~55 MB); 100 km leaves room around it
- * (~2,600 tiles, 60-120 MB for a big city).
+ * A city and a day's drive around it. Measured over Bangalore: 100 km across is
+ * ~2,600 tiles (~130 MB); 200 km is ~9,700 tiles (up to ~490 MB, less in the
+ * countryside, where tiles are smaller).
  */
-export const MAX_AREA_KM = 100;
+export const MAX_AREA_KM = 200;
 /** Average size of a vector tile, for the estimate shown before downloading (measured over Bangalore: ~48 KB). */
 const AVG_TILE_BYTES = 50_000;
 /** Waits between tries of one tile: a blip shouldn't throw away a big download. */

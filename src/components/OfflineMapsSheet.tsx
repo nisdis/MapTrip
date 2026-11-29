@@ -17,10 +17,12 @@ interface OfflineMapsSheetProps {
   bounds: Bounds | null;
   isOnline: boolean;
   onShowArea: (b: Bounds) => void;
+  /** an area was saved or removed */
+  onAreasChanged?: () => void;
 }
 
 /** "Save this area" and the list of saved areas (More › Offline maps). */
-export function OfflineMapsSheet({ bounds, isOnline, onShowArea }: OfflineMapsSheetProps) {
+export function OfflineMapsSheet({ bounds, isOnline, onShowArea, onAreasChanged }: OfflineMapsSheetProps) {
   const [areas, setAreas] = useState<SavedArea[] | null>(null);
   const [name, setName] = useState("");
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -35,9 +37,11 @@ export function OfflineMapsSheet({ bounds, isOnline, onShowArea }: OfflineMapsSh
     return () => abort.current?.abort();
   }, [refresh]);
 
-  // Suggest a name: the town or city in the middle of the screen.
+  // Suggest a name: the town or city in the middle of the frame (once, for where it first is).
+  const suggested = useRef(false);
   useEffect(() => {
-    if (!bounds || !isOnline) return;
+    if (!bounds || !isOnline || suggested.current) return;
+    suggested.current = true;
     const ctrl = new AbortController();
     const lat = (bounds.north + bounds.south) / 2;
     const lng = (bounds.east + bounds.west) / 2;
@@ -48,10 +52,7 @@ export function OfflineMapsSheet({ bounds, isOnline, onShowArea }: OfflineMapsSh
         if (place) setName((n) => n || place);
       })
       .catch(() => undefined);
-    return () => ctrl.abort();
-    // Only once, for the area shown when the sheet opened.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [bounds, isOnline]);
 
   const start = async () => {
     if (!bounds) return;
@@ -65,6 +66,7 @@ export function OfflineMapsSheet({ bounds, isOnline, onShowArea }: OfflineMapsSh
       setNotice(`Saved “${area.name}” (${formatMB(area.bytes)}). It works without a connection.`);
       setName("");
       refresh();
+      onAreasChanged?.();
     } catch (e) {
       if (!(e instanceof DOMException && e.name === "AbortError")) setError(e instanceof Error ? e.message : "Couldn't save the area");
     } finally {
@@ -81,8 +83,16 @@ export function OfflineMapsSheet({ bounds, isOnline, onShowArea }: OfflineMapsSh
       </div>
 
       <div className="rounded-xl bg-gray-50 p-3">
-        <p className="text-sm font-medium text-gray-900">Save the area on screen</p>
-        <p className="text-xs text-gray-500">Move or zoom the map to choose it. The part behind this panel is saved too.</p>
+        <p className="text-sm font-medium text-gray-900">Save the area in the frame</p>
+        <p className="text-xs text-gray-500">Move or zoom the map to choose it.</p>
+        <ul className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-600" aria-label="On the map">
+          <li className="flex items-center gap-1">
+            <span aria-hidden className="h-3 w-3 rounded-sm border-2 border-highway bg-highway/20" /> Saved
+          </li>
+          <li className="flex items-center gap-1">
+            <span aria-hidden className="h-3 w-3 rounded-sm bg-gray-500/40" /> Looked at recently (works offline about a week)
+          </li>
+        </ul>
         {est && (
           <p className="mt-0.5 text-xs text-gray-500">
             {est.widthKm.toFixed(1)} × {est.heightKm.toFixed(1)} km · about {formatMB(est.bytes)}
@@ -159,6 +169,7 @@ export function OfflineMapsSheet({ bounds, isOnline, onShowArea }: OfflineMapsSh
                   if (!window.confirm(`Remove “${a.name}” from this phone?`)) return;
                   await deleteArea(a.id);
                   refresh();
+                  onAreasChanged?.();
                 }}
                 className="p-2 text-gray-400 hover:text-red-600"
               >
