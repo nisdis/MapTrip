@@ -82,6 +82,7 @@ export function OfflineMapsSheet({ bounds, isOnline, onShowArea }: OfflineMapsSh
 
       <div className="rounded-xl bg-gray-50 p-3">
         <p className="text-sm font-medium text-gray-900">Save the area on screen</p>
+        <p className="text-xs text-gray-500">Move or zoom the map to choose it. The part behind this panel is saved too.</p>
         {est && (
           <p className="mt-0.5 text-xs text-gray-500">
             {est.widthKm.toFixed(1)} × {est.heightKm.toFixed(1)} km · about {formatMB(est.bytes)}

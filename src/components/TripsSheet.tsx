@@ -245,11 +245,11 @@ export function TripsSheet({
                   buttonLabel={`Add photo or video to ${trip.name}`}
                   buttonClassName="w-16 h-16 flex-shrink-0 flex flex-col items-center justify-center rounded-lg border border-dashed border-gray-300 text-gray-400 text-[10px]"
                   onFiles={async (files) => {
-                    setMessage(null);
                     try {
                       await onAddPhoto(trip, files);
                     } catch (err) {
-                      setMessage(err instanceof Error ? err.message : "Couldn't add it");
+                      // A pop-up, not a line at the top of the list: that's off screen when the trip is further down.
+                      window.alert(err instanceof Error ? err.message : "Couldn't add it");
                     }
                   }}
                 >

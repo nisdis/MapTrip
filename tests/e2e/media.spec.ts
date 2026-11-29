@@ -60,6 +60,12 @@ test("photos and videos while recording: pinned on the route, open full screen",
   await item.getByRole("button", { name: "Add photo or video to With pictures" }).click();
   await page.getByRole("menuitem", { name: "Choose from gallery" }).locator("input").setInputFiles([file("photo-exif.jpg", "image/jpeg")]);
   await expect(item.getByRole("button", { name: "Open photo" })).toHaveCount(2);
+  // One that can't be added: said in a pop-up (a line at the top of the list is off screen here).
+  const alerts: string[] = [];
+  page.on("dialog", (d) => alerts.push(d.message()));
+  await item.getByRole("button", { name: "Add photo or video to With pictures" }).click();
+  await page.getByRole("menuitem", { name: "Choose from gallery" }).locator("input").setInputFiles([{ name: "IMG_9970.jpg", mimeType: "image/jpeg", buffer: Buffer.alloc(64) }]);
+  await expect.poll(() => alerts.join("\n")).toMatch(/IMG_9970\.jpg: This file isn't a photo/);
   await page.locator('button[aria-label="Close"]').first().click();
   // On the open trip's map straight away: its own pin, at the start.
   await expect(page.locator(".media-pin")).toHaveCount(2);

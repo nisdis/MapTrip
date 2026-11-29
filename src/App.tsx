@@ -170,6 +170,14 @@ function App() {
   const nearby = useNearby();
   // Visible map area, for "places in this area" searches.
   const boundsRef = useRef<Bounds | null>(null);
+  // The same, kept up to date on screen while choosing an area to save offline.
+  const [offlineBounds, setOfflineBounds] = useState<Bounds | null>(null);
+  const choosingOfflineArea = showSheet && activeTab === "offline";
+  const choosingOfflineRef = useRef(false);
+  choosingOfflineRef.current = choosingOfflineArea;
+  useEffect(() => {
+    setOfflineBounds(null); // until the map moves, what's on screen now (not from last time)
+  }, [choosingOfflineArea]);
   const [areaMoved, setAreaMoved] = useState(false);
   const auth = useAuth();
   const savedSync = useSavedSync(saved, auth.user?.id ?? null);
@@ -694,6 +702,7 @@ function App() {
   const handleBoundsChange = useCallback(
     (b: Bounds) => {
       boundsRef.current = b;
+      if (choosingOfflineRef.current) setOfflineBounds(b);
       // Flew to a trip from "nearest": list what's there once the map has arrived.
       if (reloadAfterMove.current) {
         reloadAfterMove.current = false;
@@ -1430,6 +1439,9 @@ function App() {
         isOpen={showSheet}
         onClose={handleCloseSheet}
         snapPoints={[0.4, 0.7, 0.9]}
+        // Offline maps: low and see-through, so the map above can be moved to choose the area.
+        initialSnap={activeTab === "offline" ? 0 : 1}
+        modal={activeTab !== "offline"}
       >
         {activeTab === "search" && <SearchSheet onSearch={handleSearch} />}
         {activeTab === "directions" && (
@@ -1498,7 +1510,7 @@ function App() {
         {activeTab === "people" && <PeopleSheet signedIn={!!auth.user} onRequestsChanged={setRequestCount} />}
         {activeTab === "offline" && (
           <OfflineMapsSheet
-            bounds={boundsRef.current}
+            bounds={offlineBounds ?? boundsRef.current}
             isOnline={isOnline}
             onShowArea={(b) => {
               setShowSheet(false);

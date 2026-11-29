@@ -7,6 +7,8 @@ interface BottomSheetProps {
   children: React.ReactNode;
   snapPoints?: number[];
   initialSnap?: number;
+  /** false: no dark layer, so the map behind can still be moved */
+  modal?: boolean;
 }
 
 const SNAP_POINTS = [0.4, 0.7, 0.95];
@@ -18,6 +20,7 @@ export function BottomSheet({
   children,
   snapPoints = SNAP_POINTS,
   initialSnap = 1,
+  modal = true,
 }: BottomSheetProps) {
   const [currentSnap, setCurrentSnap] = useState(initialSnap);
   const [dragY, setDragY] = useState<number | null>(null);
@@ -75,10 +78,12 @@ export function BottomSheet({
 
   return (
     <>
-      <div
-        className="fixed inset-0 bg-black/50 z-40 transition-opacity duration-200"
-        onClick={onClose}
-      />
+      {modal && (
+        <div
+          className="fixed inset-0 bg-black/50 z-40 transition-opacity duration-200"
+          onClick={onClose}
+        />
+      )}
       <div
         className="fixed bottom-0 left-0 right-0 z-50 bg-white rounded-t-2xl shadow-2xl overflow-hidden flex flex-col"
         style={{

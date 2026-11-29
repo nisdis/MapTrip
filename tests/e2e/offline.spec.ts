@@ -211,6 +211,25 @@ test("a whole city fits in one saved area; stopping a download keeps the areas a
   await expect(page.getByRole("button", { name: /^Indiranagar/ })).toBeVisible();
 });
 
+test("with Offline maps open, the map above can still be moved to choose the area", async ({ page, context }) => {
+  await context.route(/nominatim\.openstreetmap\.org\/reverse/, (r) => r.fulfill({ json: { address: { city: "Bengaluru" } } }));
+  await page.goto("/");
+  await page.waitForSelector(".leaflet-container");
+  await fix(page, 12.97, 77.6, 0);
+  await page.waitForTimeout(500);
+  await openMenu(page, "Offline maps");
+  const size = async () => {
+    const text = (await page.getByText(/km · about/).textContent()) ?? "";
+    return Number((text.match(/([\d.]+) × /) ?? [])[1]);
+  };
+  const before = await size();
+  // Zoom out on the part of the map above the panel.
+  await page.mouse.move(195, 150);
+  await page.mouse.wheel(0, 300);
+  await expect.poll(size).toBeGreaterThan(before * 1.5); // the size shown follows the map
+  await expect(page.getByLabel("Area name")).toBeVisible(); // and the panel stayed open
+});
+
 test("before the first GPS fix the map shows all of Goa; the fix zooms in to the street", async ({ page, context }) => {
   const asked: string[] = [];
   await context.route(/nominatim\.openstreetmap\.org\/reverse/, (r) => {
