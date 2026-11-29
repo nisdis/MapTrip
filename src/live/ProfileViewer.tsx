@@ -36,7 +36,7 @@ function ChooseName({ onDone }: { onDone: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   return (
-    <main className="flex min-h-screen items-center justify-center bg-paper p-6 font-hud text-asphalt">
+    <main className="grid h-[100dvh] place-items-center overflow-y-auto bg-paper p-6 font-hud text-asphalt">
       <form
         className="w-full max-w-sm"
         onSubmit={async (e) => {
@@ -129,7 +129,7 @@ export default function ProfileViewer({ userId }: { userId: string }) {
   if (missing && auth.user?.id === userId) return <ChooseName onDone={() => void load()} />;
   if (missing) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-paper p-6 font-hud text-asphalt">
+      <main className="grid h-[100dvh] place-items-center overflow-y-auto bg-paper p-6 font-hud text-asphalt">
         <div className="max-w-sm text-center">
           <Users aria-hidden className="mx-auto h-10 w-10 text-asphalt/40" />
           <h1 className="mt-3 text-xl font-bold">Profile not found</h1>
@@ -140,14 +140,14 @@ export default function ProfileViewer({ userId }: { userId: string }) {
       </main>
     );
   }
-  if (!profile) return <main className="min-h-screen bg-paper p-6 font-hud text-asphalt/60">Loading…</main>;
+  if (!profile) return <main className="h-[100dvh] overflow-y-auto bg-paper p-6 font-hud text-asphalt/60">Loading…</main>;
 
   const rel = profile.relationship;
   const followLabel =
     rel.following === "approved" ? "Following" : rel.following === "pending" ? "Requested" : rel.followsMe === "approved" ? "Follow back" : "Request to follow";
 
   return (
-    <main className="min-h-[100dvh] overflow-y-auto bg-paper font-hud text-asphalt">
+    <main className="h-[100dvh] overflow-y-auto bg-paper font-hud text-asphalt">
       <div className="mx-auto max-w-xl px-4 pb-16 pt-6">
         <a href="/" className="text-sm font-bold text-highway">
           ← Map Trip

@@ -109,7 +109,7 @@ function ReportSheet({ tripId, onClose }: { tripId: string; onClose: () => void 
 
 function NotShared() {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-paper p-6 font-hud text-asphalt">
+    <main className="grid h-[100dvh] place-items-center overflow-y-auto bg-paper p-6 font-hud text-asphalt">
       <div className="max-w-sm text-center">
         <Route aria-hidden className="mx-auto h-10 w-10 text-asphalt/40" />
         <h1 className="mt-3 text-xl font-bold">This trip isn't shared</h1>

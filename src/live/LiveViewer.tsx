@@ -77,7 +77,7 @@ function EndedCard({ state }: { state: "missing" | "ended" | "expired" }) {
       ? "The link may be mistyped, or sharing ended more than a day ago."
       : "Live sharing has stopped, and the route is no longer shown.";
   return (
-    <main className="flex min-h-screen items-center justify-center bg-paper p-6 font-hud text-asphalt">
+    <main className="grid h-[100dvh] place-items-center overflow-y-auto bg-paper p-6 font-hud text-asphalt">
       <div className="max-w-sm text-center">
         <Radio aria-hidden className="mx-auto h-10 w-10 text-asphalt/40" />
         <h1 className="mt-3 text-xl font-bold">{title}</h1>
