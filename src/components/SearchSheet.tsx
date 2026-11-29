@@ -5,11 +5,16 @@ import { searchPlaces, type SearchResult } from "../services/searchService";
 
 interface SearchSheetProps {
   onSearch: (location: SearchResult) => void;
+  /** Search in and around here first (the middle of the map). */
+  near?: [number, number] | null;
 }
 
 const DEBOUNCE_MS = 500;
 
-export function SearchSheet({ onSearch }: SearchSheetProps) {
+export function SearchSheet({ onSearch, near }: SearchSheetProps) {
+  // Read when a search starts, so moving the map doesn't search again.
+  const nearRef = useRef(near);
+  nearRef.current = near;
   const inputRef = useRef<HTMLInputElement>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -43,7 +48,13 @@ export function SearchSheet({ onSearch }: SearchSheetProps) {
     let cancelled = false;
     setIsLoading(true);
     setFailed(null);
-    searchPlaces(activeQuery)
+    searchPlaces(activeQuery, nearRef.current, (r) => {
+      // Nearby results first; the wider search keeps going.
+      if (!cancelled) {
+        setResults(r);
+        setIsLoading(false);
+      }
+    })
       .then((r) => {
         if (!cancelled) setResults(r);
       })

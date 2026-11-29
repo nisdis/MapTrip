@@ -63,7 +63,7 @@ test("directions: car, bike or walk from the right router; public transport open
   await page.getByPlaceholder("Enter destination").fill("Gion");
   await page.getByRole("button", { name: /^Gion/ }).first().click();
   // The destination was searched near the start (Kyoto Station), not anywhere.
-  expect(searches.at(-1)).toMatch(/viewbox=135\.5088,35\.2358,136\.0088,34\.7358&bounded=1/);
+  expect(searches.at(-1)).toMatch(/viewbox=134\.6624,35\.8841,136\.8552,34\.0875/);
 
   // Nothing is routed until you ask.
   await page.waitForTimeout(500);

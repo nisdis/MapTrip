@@ -1449,7 +1449,16 @@ function App() {
         initialSnap={activeTab === "offline" ? 0 : 1}
         modal={activeTab !== "offline"}
       >
-        {activeTab === "search" && <SearchSheet onSearch={handleSearch} />}
+        {activeTab === "search" && (
+          <SearchSheet
+            onSearch={handleSearch}
+            near={
+              boundsRef.current
+                ? [(boundsRef.current.south + boundsRef.current.north) / 2, (boundsRef.current.west + boundsRef.current.east) / 2]
+                : [center[0], center[1]]
+            }
+          />
+        )}
         {activeTab === "directions" && (
           <DirectionsSheet
             origin={origin}

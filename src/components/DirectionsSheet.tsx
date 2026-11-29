@@ -3,7 +3,7 @@ import { Navigation, Crosshair, Loader2, Car, Bike, Footprints, TrainFront, Exte
 import type { RouteHistoryItem } from "../services/routeHistoryService";
 import { TRAVEL_MODES, transitUrl, type TravelMode } from "../services/travelMode";
 import type { SearchResult } from "../services/searchService";
-import { searchPlaces } from "../services/searchService";
+import { searchPlaces, distanceLabel } from "../services/searchService";
 import { debounce } from "../utils/debounce";
 import { LocationData } from "../hooks/useLocationTracking";
 
@@ -85,7 +85,7 @@ export function DirectionsSheet({
         }
         setIsLoadingOrigin(true);
         try {
-          const results = await searchPlaces(query, nearRef.current.origin);
+          const results = await searchPlaces(query, nearRef.current.origin, setOriginResults);
           setOriginResults(results);
         } catch (error) {
           console.error("Failed to search origin:", error);
@@ -106,7 +106,7 @@ export function DirectionsSheet({
         }
         setIsLoadingDestination(true);
         try {
-          const results = await searchPlaces(query, nearRef.current.destination);
+          const results = await searchPlaces(query, nearRef.current.destination, setDestinationResults);
           setDestinationResults(results);
         } catch (error) {
           console.error("Failed to search destination:", error);
@@ -301,7 +301,10 @@ export function DirectionsSheet({
                   onClick={() => handleSelectOriginResult(result)}
                   className="w-full px-4 py-3 text-left hover:bg-gray-50 focus:bg-gray-50 focus:outline-none border-b border-gray-100 last:border-0"
                 >
-                  <div className="font-medium text-gray-900">{result.name}</div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="font-medium text-gray-900">{result.name}</span>
+                    {result.distanceKm !== undefined && <span className="flex-shrink-0 text-xs text-gray-500">{distanceLabel(result.distanceKm)}</span>}
+                  </div>
                   <div className="text-sm text-gray-500 truncate">
                     {result.displayName}
                   </div>
@@ -374,7 +377,10 @@ export function DirectionsSheet({
                   onClick={() => handleSelectDestinationResult(result)}
                   className="w-full px-4 py-3 text-left hover:bg-gray-50 focus:bg-gray-50 focus:outline-none border-b border-gray-100 last:border-0"
                 >
-                  <div className="font-medium text-gray-900">{result.name}</div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="font-medium text-gray-900">{result.name}</span>
+                    {result.distanceKm !== undefined && <span className="flex-shrink-0 text-xs text-gray-500">{distanceLabel(result.distanceKm)}</span>}
+                  </div>
                   <div className="text-sm text-gray-500 truncate">
                     {result.displayName}
                   </div>
