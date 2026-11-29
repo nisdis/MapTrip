@@ -3,6 +3,8 @@ import { test, expect, openMenu } from "./fixtures";
 
 const place = (id: number, name: string, lat: number, lon: number, importance: number) => ({
   place_id: id,
+  osm_type: "node",
+  osm_id: id,
   lat: String(lat),
   lon: String(lon),
   name,
@@ -64,4 +66,26 @@ test("search: places around the middle of the map first, ring by ring, then furt
   await expect.poll(() => asked.length).toBe(4);
   const second = middle(asked[2]);
   expect(Math.abs(second[1] - first[1]) + Math.abs(second[0] - first[0])).toBeGreaterThan(0.001);
+});
+
+test("search: picking a result opens the place panel, with Directions to it", async ({ page }) => {
+  await page.route(/nominatim\.openstreetmap\.org\/search/, (r) => {
+    const [lat, lng] = middle(r.request().url());
+    return r.fulfill({ json: [place(7, "Lalbagh", lat + 0.02, lng, 0.6)] });
+  });
+  // Fresh details for the place (hours etc.) arrive after the panel opens.
+  await page.route(/nominatim\.openstreetmap\.org\/lookup/, (r) =>
+    r.fulfill({ json: [{ ...place(7, "Lalbagh", 12.95, 77.585, 0.6), category: "leisure", type: "park", address: { country_code: "in" }, extratags: { opening_hours: "06:00-19:00" }, namedetails: { name: "Lalbagh" } }] }),
+  );
+
+  await page.goto("/");
+  await page.waitForSelector(".leaflet-container");
+  await search(page, "lalbagh");
+  await page.locator("button", { hasText: /^Lalbagh/ }).click();
+
+  const sheet = page.locator('[role=dialog][aria-label="Place details"]');
+  await expect(sheet).toContainText("Lalbagh");
+  await expect(sheet.getByRole("button", { name: "Save", exact: true })).toBeVisible();
+  await sheet.getByRole("button", { name: "Directions", exact: true }).click();
+  await expect(page.getByPlaceholder("Enter destination")).toHaveValue(/Lalbagh/);
 });

@@ -1,5 +1,5 @@
 import { useCallback, useState, useEffect, useRef, useMemo } from "react";
-import { MapContainer, Marker, Polyline, Popup } from "react-leaflet";
+import { MapContainer, Marker, Polyline } from "react-leaflet";
 import { NearbyMarkers } from "./components/NearbyMarkers";
 import { VectorBasemap } from "./components/VectorBasemap";
 import { Map as MapIcon, Wifi, WifiOff, UserRound, Menu, X } from "lucide-react";
@@ -837,12 +837,28 @@ function App() {
     [routeTo],
   );
 
-  const handleSearch = useCallback((result: SearchResult) => {
-    setSelectedLocation(result);
-    setCenter(result.location);
-    setZoom(15);
-    setShowSheet(false);
-  }, []);
+  // A picked search result opens the same place panel as tapping a place
+  // (Directions, Save, hours…): its name and address show at once, details follow.
+  const handleSearch = useCallback(
+    (result: SearchResult) => {
+      const [lat, lng] = result.location;
+      const prefix = `${result.name}, `;
+      placeLookup.openKnown({
+        id: result.osmId ?? `pin/${lat.toFixed(6)},${lng.toFixed(6)}`,
+        name: result.name,
+        category: result.type ?? null,
+        address: result.displayName.startsWith(prefix) ? result.displayName.slice(prefix.length) : result.displayName,
+        lat,
+        lng,
+        countryCode: null,
+      });
+      setSelectedLocation(result);
+      setCenter(result.location);
+      setZoom(16);
+      setShowSheet(false);
+    },
+    [placeLookup.openKnown], // eslint-disable-line react-hooks/exhaustive-deps
+  );
 
   const handleZoomIn = useCallback(() => {
     setZoom((z) => Math.min(z + 1, 18));
@@ -1066,18 +1082,6 @@ function App() {
         {choosingOfflineArea && <OfflineCoverageLayer version={offlineVersion} />}
         {choosingOfflineArea && <OfflineAreaFrame onChange={setOfflineFrame} />}
         {locationData && <CurrentLocationMarker locationData={locationData} />}
-        {selectedLocation && !origin && !destination && (
-          <Marker position={selectedLocation.location}>
-            <Popup>
-              <div className="p-2">
-                <h3 className="font-medium">{selectedLocation.name}</h3>
-                <p className="text-sm text-gray-600">
-                  {selectedLocation.displayName}
-                </p>
-              </div>
-            </Popup>
-          </Marker>
-        )}
         <MapTapHandler disabled={isRecorderActive || exploring} onTap={handleMapTap} />
         {!isRecorderActive && explored.data && (exploredOnMap || (showSheet && activeTab === "explored")) && (
           <ExploredLayer cells={explored.data.cells} />

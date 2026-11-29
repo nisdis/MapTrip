@@ -9,6 +9,8 @@ export interface SearchResult {
   location: LatLngTuple;
   type: string;
   importance: number;
+  /** The place's map id ("node/123"), so its full details can be looked up. */
+  osmId?: string;
   /** Straight-line distance from the point searched around (km), when there was one. */
   distanceKm?: number;
 }
@@ -21,6 +23,8 @@ interface NominatimResponse {
   type: string;
   importance: number;
   name?: string;
+  osm_type?: string;
+  osm_id?: number;
 }
 
 /**
@@ -77,6 +81,7 @@ function toResults(data: NominatimResponse[]): SearchResult[] {
     location: [parseFloat(item.lat), parseFloat(item.lon)] as LatLngTuple,
     type: item.type,
     importance: item.importance ?? 0,
+    osmId: item.osm_type && item.osm_id && /^(node|way|relation)$/.test(item.osm_type) ? `${item.osm_type}/${item.osm_id}` : undefined,
   }));
 }
 
