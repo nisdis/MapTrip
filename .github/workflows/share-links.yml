@@ -1,0 +1,25 @@
+name: Share links
+
+# After each production deploy, open trip, live and place links on the live site
+# and check they load the app (a stale page shows a blank screen).
+on:
+  deployment_status:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * *"
+
+jobs:
+  check:
+    if: >-
+      github.event_name != 'deployment_status' ||
+      (github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/check-share-links.mjs https://map.recordmytrip.com
