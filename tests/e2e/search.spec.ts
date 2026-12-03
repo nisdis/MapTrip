@@ -21,7 +21,7 @@ function middle(url: string): [number, number] {
 
 async function search(page: Page, q: string) {
   await openMenu(page, "Search");
-  await page.getByPlaceholder("Search location...").fill(q);
+  await page.getByPlaceholder("Search, or paste a map link").fill(q);
 }
 
 test("search: places around the middle of the map first, ring by ring, then further away", async ({ page }) => {
@@ -54,7 +54,7 @@ test("search: places around the middle of the map first, ring by ring, then furt
   // Move the map: the next search is around the new middle, not the old one.
   const first = middle(asked[0]);
   await page.locator('[data-bottom-sheet] button[aria-label="Close"]').click();
-  await expect(page.getByPlaceholder("Search location...")).toHaveCount(0);
+  await expect(page.getByPlaceholder("Search, or paste a map link")).toHaveCount(0);
   const map = page.locator(".leaflet-container");
   const box = (await map.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3);
@@ -88,4 +88,27 @@ test("search: picking a result opens the place panel, with Directions to it", as
   await expect(sheet.getByRole("button", { name: "Save", exact: true })).toBeVisible();
   await sheet.getByRole("button", { name: "Directions", exact: true }).click();
   await expect(page.getByPlaceholder("Enter destination")).toHaveValue(/Lalbagh/);
+});
+
+test("search: pasting a Google Maps share opens that place", async ({ page }) => {
+  // Short links are opened by our server; here it answers as Google would.
+  await page.route(/\/api\/maplink\?/, (r) =>
+    r.fulfill({ json: { url: "https://www.google.com/maps/place/Cubbon+Park/@12.97,77.59,17z/data=!4m6!3m5!8m2!3d12.9763472!4d77.5929284" } }),
+  );
+  await page.route(/nominatim\.openstreetmap\.org/, (r) => r.fulfill({ json: [] }));
+  await page.goto("/");
+  await page.waitForSelector(".leaflet-container");
+  await search(page, "Cubbon Park\nKasturba Road, Bengaluru\nhttps://maps.app.goo.gl/AbCd123");
+
+  const sheet = page.locator('[role=dialog][aria-label="Place details"]');
+  await expect(sheet).toContainText("Cubbon Park");
+  await expect(sheet.getByRole("button", { name: "Directions", exact: true })).toBeVisible();
+});
+
+test("search: pasted coordinates drop a pin there", async ({ page }) => {
+  await page.route(/nominatim\.openstreetmap\.org/, (r) => r.fulfill({ json: [] }));
+  await page.goto("/");
+  await page.waitForSelector(".leaflet-container");
+  await search(page, "12.9716, 77.5946");
+  await expect(page.locator('[role=dialog][aria-label="Place details"]')).toBeVisible();
 });
