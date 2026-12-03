@@ -28,6 +28,11 @@ describe("map tiles for a saved area", () => {
     };
     expect(key(old)).toBe(key(next));
     expect(TILE_RE.test("https://tiles.openfreemap.org/planet")).toBe(false);
+    // The styles now use the "backup_planet" set: same map, same saved tile.
+    const backup = "https://tiles.openfreemap.org/backup_planet/20261122_124456_pt/14/14370/6488.pbf";
+    const m = backup.match(TILE_RE)!;
+    expect(savedTileKey(m[1], m[2], m[3])).toBe(savedTileKey(14, 14370, 6488));
+    expect(TILE_RE.test("https://tiles.openfreemap.org/fonts/Noto%20Sans%20Regular/0-255.pbf")).toBe(false);
   });
 });
 

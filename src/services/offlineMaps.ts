@@ -32,7 +32,8 @@ const wait = (ms: number, signal: AbortSignal) =>
     const id = setTimeout(ok, ms);
     signal.addEventListener("abort", () => (clearTimeout(id), fail(new DOMException("Stopped", "AbortError"))), { once: true });
   });
-const TILEJSON = "https://tiles.openfreemap.org/planet";
+/** Used only if the styles can't be read: their tile index is normally taken from them. */
+const DEFAULT_TILEJSON = "https://tiles.openfreemap.org/planet";
 const STYLES = ["https://tiles.openfreemap.org/styles/liberty", "https://tiles.openfreemap.org/styles/fiord"];
 const FONTS = ["Noto Sans Regular", "Noto Sans Bold", "Noto Sans Italic"];
 
@@ -64,9 +65,25 @@ export async function listAreas(): Promise<SavedArea[]> {
   return out.sort((a, b) => b.savedAt - a.savedAt);
 }
 
+/** The tile indexes (TileJSON) the map styles use, e.g. .../planet or .../backup_planet. */
+async function styleTileIndexes(signal: AbortSignal): Promise<string[]> {
+  const urls = new Set<string>();
+  await Promise.all(
+    STYLES.map(async (u) => {
+      try {
+        const style = (await (await fetch(u, { signal })).json()) as { sources?: Record<string, { type?: string; url?: string }> };
+        for (const src of Object.values(style.sources ?? {})) if (src.type === "vector" && src.url) urls.add(src.url);
+      } catch {
+        // fall back to the default below
+      }
+    }),
+  );
+  return urls.size ? [...urls] : [DEFAULT_TILEJSON];
+}
+
 /** The current tile address template (it contains OpenFreeMap's data version). */
-async function tileTemplate(): Promise<string> {
-  const res = await fetch(TILEJSON);
+async function tileTemplate(index: string): Promise<string> {
+  const res = await fetch(index);
   if (!res.ok) throw new Error("The map server isn't answering. Try again later.");
   const body = (await res.json()) as { tiles?: string[] };
   if (!body.tiles?.[0]) throw new Error("Unexpected map server answer");
@@ -97,7 +114,8 @@ export async function saveArea(
   }
   // Ask the browser to keep it even when the phone runs low on space.
   void navigator.storage?.persist?.().catch(() => false);
-  const template = await tileTemplate();
+  const indexes = await styleTileIndexes(signal);
+  const template = await tileTemplate(indexes[0]);
   const cache = await caches.open(SAVED_CACHE);
   const tiles = tilesFor(bounds);
   const keys: string[] = [];
@@ -105,9 +123,19 @@ export async function saveArea(
   let done = 0;
   let next = 0;
 
-  // What the map needs besides tiles (cached by the service worker as fetched).
-  const extras = [...STYLES, TILEJSON, ...FONTS.flatMap((f) => [0, 256, 512, 768].map((r) => `https://tiles.openfreemap.org/fonts/${encodeURIComponent(f)}/${r}-${r + 255}.pbf`))];
-  await Promise.all(extras.map((u) => fetch(u, { signal }).catch(() => undefined)));
+  // What the map needs besides tiles: kept with the saved areas under their own
+  // addresses, so the map finds them offline even without the service worker.
+  const extras = [...STYLES, ...indexes, ...FONTS.flatMap((f) => [0, 256, 512, 768].map((r) => `https://tiles.openfreemap.org/fonts/${encodeURIComponent(f)}/${r}-${r + 255}.pbf`))];
+  await Promise.all(
+    extras.map(async (u) => {
+      try {
+        const res = await fetch(u, { signal });
+        if (res.ok) await cache.put(u, res);
+      } catch {
+        // the map still works without a font; the style and index are tried again next time
+      }
+    }),
+  );
 
   const worker = async () => {
     while (next < tiles.length) {
@@ -161,8 +189,10 @@ export async function deleteArea(id: string): Promise<void> {
   const areas = await listAreas();
   const area = areas.find((a) => a.id === id);
   if (!area) return;
-  const keep = new Set(areas.filter((a) => a.id !== id).flatMap((a) => a.tiles));
-  await removeTiles(area.tiles, keep);
+  const rest = areas.filter((a) => a.id !== id);
+  // The last one: also the map style and fonts kept with the areas.
+  if (!rest.length) await caches.delete(SAVED_CACHE);
+  else await removeTiles(area.tiles, new Set(rest.flatMap((a) => a.tiles)));
   await store.removeItem(id);
 }
 

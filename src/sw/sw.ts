@@ -7,7 +7,7 @@ import { NavigationRoute, registerRoute } from "workbox-routing";
 import { CacheFirst, StaleWhileRevalidate } from "workbox-strategies";
 import { ExpirationPlugin } from "workbox-expiration";
 import { CacheableResponsePlugin } from "workbox-cacheable-response";
-import { SAVED_CACHE, TILE_RE, savedTileKey } from "./tiles";
+import { SAVED_CACHE, TILE_INDEX_PATH_RE, TILE_RE, savedTileKey } from "./tiles";
 
 declare const self: ServiceWorkerGlobalScope & { __WB_MANIFEST: (string | { url: string; revision: string | null })[] };
 
@@ -44,7 +44,8 @@ registerRoute(
 
 // What the map needs besides tiles: its style, the tile index, icons. Small; refreshed when online.
 registerRoute(
-  ({ url }) => url.origin === "https://tiles.openfreemap.org" && /^\/(styles\/|sprites\/|planet$)/.test(url.pathname),
+  ({ url }) =>
+    url.origin === "https://tiles.openfreemap.org" && (/^\/(styles|sprites)\//.test(url.pathname) || TILE_INDEX_PATH_RE.test(url.pathname)),
   new StaleWhileRevalidate({ cacheName: "map-style", plugins: [ok] }),
 );
 

@@ -1,7 +1,13 @@
 // Shared by the service worker and the page: how map tiles are named and stored.
 
-/** OpenFreeMap vector tiles: https://tiles.openfreemap.org/planet/<version>/<z>/<x>/<y>.pbf */
-export const TILE_RE = /^https:\/\/tiles\.openfreemap\.org\/planet\/[^/]+\/(\d+)\/(\d+)\/(\d+)\.pbf$/;
+/**
+ * OpenFreeMap vector tiles: https://tiles.openfreemap.org/<set>/<version>/<z>/<x>/<y>.pbf,
+ * where the set is "planet" or "backup_planet" (the styles switch between them).
+ */
+export const TILE_RE = /^https:\/\/tiles\.openfreemap\.org\/[a-z_]*planet\/[^/]+\/(\d+)\/(\d+)\/(\d+)\.pbf$/;
+
+/** The address of a tile set's index (TileJSON), e.g. /planet or /backup_planet. */
+export const TILE_INDEX_PATH_RE = /^\/[a-z_]*planet$/;
 
 /** Cache for "Save this area": kept until the area is removed, never expires. */
 export const SAVED_CACHE = "saved-areas";

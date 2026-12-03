@@ -8,6 +8,7 @@ import {
   BASEMAP_ATTRIBUTION,
   loadEnglishStyle,
 } from "../services/basemapStyle";
+import { TILE_PROTOCOL, loadTile } from "../services/mapTiles";
 
 const FALLBACK_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const FALLBACK_ATTRIBUTION =
@@ -44,6 +45,9 @@ export function VectorBasemap() {
         ]);
         if (cancelled) return;
         maplibre.setWorkerUrl(worker.default);
+        // Tiles are fetched by the page, so saved areas also show inside the app.
+        maplibre.removeProtocol(TILE_PROTOCOL);
+        maplibre.addProtocol(TILE_PROTOCOL, async (params, abort) => ({ data: await loadTile(params.url, abort.signal) }));
         map.attributionControl.addAttribution(BASEMAP_ATTRIBUTION);
         const gl = maplibreGL({ style }).addTo(map);
         layer = gl;

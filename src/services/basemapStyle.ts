@@ -1,4 +1,5 @@
 import type { StyleSpecification } from "maplibre-gl";
+import { fetchOrStored, routeTilesThroughPage } from "./mapTiles";
 
 // OpenFreeMap: free vector tiles built from OpenStreetMap, no API key.
 export const BASEMAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
@@ -46,8 +47,9 @@ export function makeEnglish(style: StyleSpecification): StyleSpecification {
 }
 
 export async function loadEnglishStyle(signal?: AbortSignal, theme: "light" | "dark" = "light"): Promise<StyleSpecification> {
-  const response = await fetch(theme === "dark" ? BASEMAP_DARK_STYLE_URL : BASEMAP_STYLE_URL, { signal });
-  if (!response.ok) throw new Error(`Basemap style failed: ${response.status}`);
-  const english = makeEnglish((await response.json()) as StyleSpecification);
+  // Offline, the copy kept on the phone (saved with an offline area, or from earlier).
+  const response = await fetchOrStored(theme === "dark" ? BASEMAP_DARK_STYLE_URL : BASEMAP_STYLE_URL, signal);
+  const style = await routeTilesThroughPage((await response.json()) as StyleSpecification, signal);
+  const english = makeEnglish(style);
   return theme === "dark" ? brightenLabels(english) : english;
 }
