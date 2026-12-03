@@ -6,6 +6,7 @@ import {
   hasUnsyncedPhotos,
   listCloudTrips,
   pendingDeletes,
+  flushPhotoDeletes,
   renameCloudTrip,
   saveTripToCloud,
   unqueueDelete,
@@ -76,6 +77,7 @@ export function useTripSync(trips: Trip[], userId: string | null, ops: TripStore
           break; // try again next time
         }
       }
+      await flushPhotoDeletes().catch(() => undefined);
 
       // 2. Up: oldest first, one at a time (photos can be large).
       const pending = tripsRef.current.filter((t) => uploadsTo(t, userId)).sort((a, b) => a.createdAt - b.createdAt);

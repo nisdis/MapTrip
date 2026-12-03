@@ -6,7 +6,9 @@ process.env.BETTER_AUTH_URL ??= "http://localhost:5173";
 
 // The photo store: every photo "exists" and is a tiny JPEG.
 const asked: string[] = [];
+const deleted: string[][] = [];
 vi.mock("@vercel/blob", () => ({
+  del: async (paths: string[]) => void deleted.push(paths),
   get: async (path: string) => {
     asked.push(path);
     return { statusCode: 200, stream: new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])]).stream(), blob: { contentType: "image/jpeg" } };
@@ -71,5 +73,28 @@ describe.skipIf(!hasDb)("live share photos", async () => {
     await post({ action: "update", token, points: trail, status: "recording", stats, photos: bad });
     expect((await view(token)).photos).toEqual([photos[1]]);
     expect((await post({ action: "update", token, points: [], status: "recording", stats, photos: "x" })).status).toBe(400);
+  });
+
+  it("deleting a discarded trip's photos never touches one a saved trip uses", async () => {
+    const trips = await import("../../api/trips");
+    const del = await import("../../api/photos/delete");
+    const SAVED = "44444444-4444-4444-8444-444444444444";
+    const track = Array.from({ length: 5 }, (_, i) => ({ lat: 12.97 + i * 0.001, lng: 77.6, t: now - 50_000 + i * 1000, speed: 8 }));
+    const { Pool } = await import("pg");
+    const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+    const uid = (await pool.query<{ id: string }>(`select id from "user" where email = 'alice@test.com'`)).rows[0].id;
+    await pool.end();
+    const trip = { id: "55555555-5555-4555-8555-555555555555", name: "Ride", kind: "recorded", createdAt: now - 60_000, track, distanceM: 400, durationS: 60, photos: [{ id: SAVED, addedAt: now, cloudPath: `trips/${uid}/${SAVED}.jpg` }] };
+    expect((await call(trips.POST as never, "POST", "/api/trips", trip, alice)).status).toBe(200);
+
+    deleted.length = 0;
+    const res = await call(del.POST, "POST", "/api/photos/delete", { ids: [FAR, SAVED] }, alice);
+    expect(await res.json()).toEqual({ deleted: 1, kept: 1 });
+    expect(deleted).toHaveLength(1);
+    expect(deleted[0]).toHaveLength(1);
+    expect(deleted[0][0]).toMatch(new RegExp(`^trips/[^/]+/${FAR}\\.jpg$`));
+
+    expect((await call(del.POST, "POST", "/api/photos/delete", { ids: ["../x"] }, alice)).status).toBe(400);
+    expect((await call(del.POST, "POST", "/api/photos/delete", { ids: [FAR] })).status).toBe(401);
   });
 });

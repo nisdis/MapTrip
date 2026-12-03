@@ -234,4 +234,19 @@ test("share photos live: a photo added while sharing shows on the viewer's map",
   await expect(viewer.getByRole("status").first()).toContainText("Live");
   await expect(viewer.locator(".media-pin")).toHaveCount(0);
   await ctx.close();
+
+  // Discarding the trip deletes the photo from the cloud too.
+  const deletes: string[][] = [];
+  await page.route("**/api/photos/delete", async (r) => {
+    deletes.push(r.request().postDataJSON().ids);
+    await r.fulfill({ json: { deleted: 1, kept: 0 } });
+  });
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await fix(page, 12.978, 77.6, 20, 10);
+  await hold(page, 'button[aria-label^="Finish trip"]');
+  await page.getByRole("button", { name: "Discard" }).click();
+  await expect.poll(() => deletes.length).toBe(1);
+  expect(deletes[0]).toHaveLength(1);
+  expect(uploaded[0]).toContain(deletes[0][0]);
+  expect(await page.evaluate(() => localStorage.getItem("pendingPhotoDeletes"))).toBeNull();
 });

@@ -164,3 +164,47 @@ function setPendingDeletes(ids: string[]) {
 
 export const queueDelete = (id: string) => setPendingDeletes([...new Set([...pendingDeletes(), id])]);
 export const unqueueDelete = (id: string) => setPendingDeletes(pendingDeletes().filter((x) => x !== id));
+
+// Photos uploaded for a live share whose trip was then discarded: deleted
+// from the cloud, now or (offline) on the next sync.
+const PHOTO_DELETES_KEY = "pendingPhotoDeletes";
+
+export function pendingPhotoDeletes(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(PHOTO_DELETES_KEY) ?? "[]");
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function setPendingPhotoDeletes(ids: string[]) {
+  try {
+    if (ids.length) localStorage.setItem(PHOTO_DELETES_KEY, JSON.stringify(ids));
+    else localStorage.removeItem(PHOTO_DELETES_KEY);
+  } catch {
+    /* storage unavailable: tried once, now */
+  }
+}
+
+/** Sends the queued photo deletions; any that fail stay queued. */
+export async function flushPhotoDeletes(): Promise<void> {
+  const ids = pendingPhotoDeletes();
+  if (!ids.length) return;
+  const res = await fetch("/api/photos/delete", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ids: ids.slice(0, 200) }),
+  });
+  // Signed out: kept for when you sign in again. Bad ids (400) are dropped.
+  if (!res.ok && res.status !== 400) throw new Error("Couldn't delete the photos");
+  const sent = new Set(ids.slice(0, 200));
+  setPendingPhotoDeletes(pendingPhotoDeletes().filter((id) => !sent.has(id)));
+}
+
+/** Deletes these photos from the cloud (now if online, else on the next sync). */
+export function deleteCloudPhotos(ids: string[]): void {
+  if (!ids.length) return;
+  setPendingPhotoDeletes([...new Set([...pendingPhotoDeletes(), ...ids])]);
+  void flushPhotoDeletes().catch(() => undefined);
+}

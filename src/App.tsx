@@ -84,7 +84,7 @@ import {
   newTripId,
   saveTripLocally,
 } from "./services/tripStore";
-import { deleteCloudTrip, fetchCloudTrip, queueDelete, saveTripToCloud } from "./services/cloudTrips";
+import { deleteCloudPhotos, deleteCloudTrip, fetchCloudTrip, queueDelete, saveTripToCloud } from "./services/cloudTrips";
 import { deletePhotoBlob } from "./services/photoStore";
 import { usesRoad, type Trip, type TripPhoto } from "./types/trip";
 import "leaflet/dist/leaflet.css";
@@ -463,12 +463,19 @@ function App() {
     [recorder, persistTrip, auth.user, recordingMedia, setRecordingMedia],
   );
 
+  // A discarded trip's photos go: from the phone, and from the cloud if they
+  // were shared live.
+  const discardRecordingMedia = useCallback(() => {
+    void Promise.all(recordingMedia.map((m) => deletePhotoBlob(m.id)));
+    deleteCloudPhotos(recordingMedia.filter((m) => m.cloudPath).map((m) => m.id));
+    setRecordingMedia([]);
+  }, [recordingMedia, setRecordingMedia]);
+
   const handleDiscardRecordedTrip = useCallback(() => {
     setPocket(false);
-    void Promise.all(recordingMedia.map((m) => deletePhotoBlob(m.id)));
-    setRecordingMedia([]);
+    discardRecordingMedia();
     recorder.reset();
-  }, [recorder, recordingMedia, setRecordingMedia]);
+  }, [recorder, discardRecordingMedia]);
 
   // Photos and videos while recording: pinned where you are (or, from the
   // gallery, where the route was when they were taken).
@@ -1362,6 +1369,7 @@ function App() {
           onReview={recorder.restoreDraft}
           onDiscard={() => {
             void clearDraft();
+            discardRecordingMedia();
             recorder.reset();
           }}
         />
