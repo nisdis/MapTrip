@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { defaultRate, stateAt, type ReplayState, type Timeline } from "../utils/replay";
+import { DEFAULT_RATE, stateAt, type ReplayState, type Timeline } from "../utils/replay";
 
 export interface Replay {
   /** trip time, ms from the start */
@@ -24,7 +24,7 @@ export function useReplay(tl: Timeline | null): Replay {
   const [ms, setMs] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [started, setStarted] = useState(false);
-  const [rate, setRate] = useState(() => defaultRate(tl?.durationMs ?? 0));
+  const [rate, setRate] = useState<number>(DEFAULT_RATE);
   const [follow, setFollow] = useState(true);
   const msRef = useRef(0);
   msRef.current = ms;
@@ -35,7 +35,7 @@ export function useReplay(tl: Timeline | null): Replay {
     setPlaying(false);
     setStarted(false);
     setFollow(true);
-    setRate(defaultRate(tl?.durationMs ?? 0));
+    setRate(DEFAULT_RATE);
   }, [tl]);
 
   useEffect(() => {

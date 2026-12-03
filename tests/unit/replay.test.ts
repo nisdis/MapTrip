@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   buildTimeline,
   chartSamples,
-  defaultRate,
+  DEFAULT_RATE,
+  RATES,
   msAtClock,
   stateAt,
   type ReplayPoint,
@@ -83,11 +84,10 @@ describe("replay timeline", () => {
     expect(msAtClock(tl, 700_000)).toBeNull();
   });
 
-  it("picks a rate that plays the trip in about a minute and a half", () => {
-    expect(defaultRate(60_000)).toBe(1);
-    expect(defaultRate(30 * 60_000)).toBe(30);
-    expect(defaultRate(3 * 3600_000)).toBe(120);
-    expect(defaultRate(1000 * 3600_000)).toBe(3600);
+  it("starts at 10× and goes no faster than 300×", () => {
+    expect(DEFAULT_RATE).toBe(10);
+    expect(RATES).toContain(DEFAULT_RATE);
+    expect(Math.max(...RATES)).toBe(300);
   });
 
   it("samples the whole trip for the graph", () => {

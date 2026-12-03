@@ -30,15 +30,15 @@ test("an opened trip shows its totals, and replays with live figures", async ({ 
   await page.keyboard.press("Home");
   await expect(slider).toHaveAttribute("aria-valuetext", "0:00:00");
 
-  // A one-minute trip plays in real time; faster on request.
+  // Every replay starts at 10×; faster on request.
   const rate = panel.getByRole("button", { name: /^Replay speed/ });
-  await expect(rate).toHaveText("1×");
+  await expect(rate).toHaveText("10×");
   await rate.click();
-  await expect(rate).toHaveText("5×");
+  await expect(rate).toHaveText("30×");
   await panel.getByRole("button", { name: "Replay trip" }).click();
   await expect(panel.getByRole("button", { name: "Pause replay" })).toBeVisible();
   await expect.poll(async () => Number(await slider.getAttribute("aria-valuenow"))).toBeGreaterThan(2);
-  // At 5× it reaches the end in about 12 s.
+  // At 30× it reaches the end in about 2 s.
   await expect(panel.getByRole("button", { name: "Replay again" })).toBeVisible({ timeout: 20_000 });
   await expect(slider).toHaveAttribute("aria-valuetext", "0:01:00");
 

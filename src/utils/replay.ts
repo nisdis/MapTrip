@@ -164,14 +164,11 @@ export function msAtClock(tl: Timeline, clock: number): number | null {
   return tl.durationMs;
 }
 
-/** How many times faster than real life the replay can run. */
-export const RATES = [1, 5, 10, 30, 60, 120, 300, 600, 1200, 3600] as const;
+/** How many times faster than real life the replay can run (300× at most). */
+export const RATES = [1, 5, 10, 30, 60, 120, 300] as const;
 
-/** The slowest rate that plays the whole trip in about a minute and a half or less. */
-export function defaultRate(durationMs: number): number {
-  for (const r of RATES) if (durationMs / r <= 90_000) return r;
-  return RATES[RATES.length - 1];
-}
+/** Every replay starts at 10×. */
+export const DEFAULT_RATE = 10;
 
 export interface ChartSample {
   ms: number;
