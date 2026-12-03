@@ -15,7 +15,24 @@ interface LiveShareSheetProps {
   onStart: (duration: ShareDuration) => Promise<void>;
   onExtend: () => Promise<void>;
   onStop: () => Promise<void>;
+  /** Show photos taken on the trip on the live map */
+  sharePhotos: boolean;
+  onSharePhotos: (on: boolean) => void;
   onClose: () => void;
+}
+
+function PhotosSwitch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="mt-3 flex cursor-pointer items-start gap-3 rounded-xl border-2 border-asphalt/15 bg-white px-3 py-2">
+      <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} className="mt-1 h-5 w-5 accent-signal" />
+      <span>
+        <span className="block text-sm font-bold">Share photos live</span>
+        <span className="block text-xs text-asphalt/65">
+          Photos you add on this trip show on the live map a moment later. Not videos, and none from the first 300 m.
+        </span>
+      </span>
+    </label>
+  );
 }
 
 const DURATIONS: { id: ShareDuration; label: string }[] = [
@@ -129,6 +146,7 @@ export function LiveShareSheet(props: LiveShareSheetProps) {
                 It always stops when you finish the trip, and after 24 hours at most.
               </p>
             </fieldset>
+            <PhotosSwitch on={props.sharePhotos} onChange={props.onSharePhotos} />
             <p className={`mt-3 rounded-lg bg-milestone/25 px-3 py-2 text-xs ${isInApp() ? "hidden" : ""}`}>
               Keep this page open with the screen on. Phones pause web pages when locked, so viewers stop getting
               updates until you unlock.
@@ -172,6 +190,7 @@ export function LiveShareSheet(props: LiveShareSheetProps) {
                 {copied ? <Check className="h-4 w-4 text-highway" /> : <Copy className="h-4 w-4" />}
               </button>
             </div>
+            <PhotosSwitch on={props.sharePhotos} onChange={props.onSharePhotos} />
             <div className="mt-3 grid grid-cols-2 gap-2">
               <button type="button" onClick={sendLink} className={`${btn} col-span-2 bg-highway text-white`}>
                 <Share2 aria-hidden className="h-5 w-5" /> Send link

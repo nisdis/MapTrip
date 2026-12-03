@@ -28,6 +28,22 @@ export function hasUnsyncedPhotos(trip: Trip): boolean {
   return (trip.photos ?? []).some((p) => !p.cloudPath);
 }
 
+/** Uploads one photo or video to its place in the private cloud store; returns that path (null if it's not on this device). */
+export async function uploadPhoto(userId: string, photo: TripPhoto): Promise<string | null> {
+  const blob = await getPhotoBlob(photo.id);
+  if (!blob) return null;
+  const video = isVideo(photo) && !!photo.mime;
+  const path = cloudPhotoPath(userId, photo.id, video ? videoExt(photo.mime!) : "jpg");
+  await upload(path, blob, {
+    access: "private",
+    contentType: video ? photo.mime : "image/jpeg",
+    handleUploadUrl: "/api/photos/upload",
+    // Videos are large: send them in parts (retried separately).
+    multipart: video,
+  });
+  return path;
+}
+
 async function uploadPhotos(userId: string, photos: TripPhoto[]): Promise<TripPhoto[]> {
   const result: TripPhoto[] = [];
   for (const photo of photos) {
@@ -35,17 +51,8 @@ async function uploadPhotos(userId: string, photos: TripPhoto[]): Promise<TripPh
       result.push(photo);
       continue;
     }
-    const blob = await getPhotoBlob(photo.id);
-    if (!blob) continue; // photo no longer on this device; skip it
-    const video = isVideo(photo) && !!photo.mime;
-    const path = cloudPhotoPath(userId, photo.id, video ? videoExt(photo.mime!) : "jpg");
-    await upload(path, blob, {
-      access: "private",
-      contentType: video ? photo.mime : "image/jpeg",
-      handleUploadUrl: "/api/photos/upload",
-      // Videos are large: send them in parts (retried separately).
-      multipart: video,
-    });
+    const path = await uploadPhoto(userId, photo);
+    if (!path) continue; // photo no longer on this device; skip it
     result.push({ ...photo, cloudPath: path });
   }
   return result;

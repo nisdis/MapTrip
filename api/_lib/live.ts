@@ -115,3 +115,38 @@ export function thin(points: LivePoint[]): LivePoint[] {
   });
   return out;
 }
+
+/** A photo on the live map: where and when it was taken. Its picture is trips/<owner>/<id>.jpg. */
+export interface LivePhoto {
+  id: string;
+  lat: number;
+  lng: number;
+  t: number;
+}
+
+export const MAX_LIVE_PHOTOS = 200;
+export const PHOTO_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The photos the sharer wants shown: valid ones only, no repeats, at most MAX_LIVE_PHOTOS. */
+export function cleanPhotos(raw: unknown[], now: number): LivePhoto[] {
+  const seen = new Set<string>();
+  const out: LivePhoto[] = [];
+  for (const r of raw) {
+    if (!r || typeof r !== "object") continue;
+    const { id, lat, lng, t } = r as Record<string, unknown>;
+    if (typeof id !== "string" || !PHOTO_ID_RE.test(id) || seen.has(id.toLowerCase())) continue;
+    if (!finite(lat) || !finite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) continue;
+    if (!finite(t) || t < now - 2 * MAX_LIFETIME_MS || t > now + 10 * 60_000) continue;
+    seen.add(id.toLowerCase());
+    out.push({ id: id.toLowerCase(), lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6, t: Math.round(t) });
+    if (out.length >= MAX_LIVE_PHOTOS) break;
+  }
+  return out;
+}
+
+/** Photos viewers may see: none taken within START_PRIVACY_M of where the trip began. */
+export function visiblePhotos(photos: LivePhoto[], points: LivePoint[]): LivePhoto[] {
+  if (!points.length) return [];
+  const start: [number, number] = [points[0][0], points[0][1]];
+  return photos.filter((p) => haversineM(start, [p.lat, p.lng]) >= START_PRIVACY_M);
+}

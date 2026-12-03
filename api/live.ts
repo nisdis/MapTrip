@@ -8,13 +8,16 @@ import {
   MAX_STORED_POINTS,
   START_PRIVACY_M,
   TOKEN_RE,
+  cleanPhotos,
   cleanPoint,
   cleanStats,
   durationMs,
   extendedExpiry,
   haversineM,
   thin,
+  visiblePhotos,
   visibleTrail,
+  type LivePhoto,
   type LivePoint,
   type LiveStats,
 } from "./_lib/live.js";
@@ -41,6 +44,7 @@ interface Row {
   points: LivePoint[];
   point_count: number;
   trail_rev: number;
+  photos: LivePhoto[];
   updated_at: Date;
 }
 
@@ -85,6 +89,7 @@ export async function GET(request: Request): Promise<Response> {
         // Where they are now, unless that's still near the start.
         current: nearStart || !lastShown ? null : { lat: lastShown[0], lng: lastShown[1], t: lastShown[2] },
         nearStart,
+        photos: visiblePhotos(row.photos ?? [], row.points),
       },
       200,
       // One cached answer serves every viewer for a few seconds.
@@ -112,7 +117,7 @@ async function start(userId: string, body: Record<string, unknown>): Promise<Res
   );
   // One live share per person: starting a new one ends the others.
   await pool.query(
-    `update live_shares set ended_at = now(), points = '[]'::jsonb, stats = '{}'::jsonb
+    `update live_shares set ended_at = now(), points = '[]'::jsonb, stats = '{}'::jsonb, photos = '[]'::jsonb
      where user_id = $1 and ended_at is null`,
     [userId],
   );
@@ -127,7 +132,7 @@ async function start(userId: string, body: Record<string, unknown>): Promise<Res
 }
 
 async function update(userId: string, token: string, body: Record<string, unknown>): Promise<Response> {
-  if (!Array.isArray(body.points) || body.points.length > MAX_POINTS_PER_UPDATE) {
+  if (!Array.isArray(body.points) || body.points.length > MAX_POINTS_PER_UPDATE || (body.photos != null && !Array.isArray(body.photos))) {
     return json({ message: "Invalid points" }, 400);
   }
   const status = body.status === "paused" ? "paused" : "recording";
@@ -166,11 +171,14 @@ async function update(userId: string, token: string, body: Record<string, unknow
       rev += 1;
     }
     const count = row.point_count + added.length;
+    // The photos to show, when sent (the whole list: turning photos off sends none).
+    // The app's own updates don't send them, and leave them as they are.
+    const photos = Array.isArray(body.photos) ? cleanPhotos(body.photos, now) : row.photos;
     await client.query(
       `update live_shares
-       set points = $3::jsonb, point_count = $4, trail_rev = $5, status = $6, stats = $7::jsonb, updated_at = now()
+       set points = $3::jsonb, point_count = $4, trail_rev = $5, status = $6, stats = $7::jsonb, photos = $8::jsonb, updated_at = now()
        where token = $1 and user_id = $2`,
-      [token, userId, JSON.stringify(points), count, rev, status, JSON.stringify(stats)],
+      [token, userId, JSON.stringify(points), count, rev, status, JSON.stringify(stats), JSON.stringify(photos)],
     );
     await client.query("commit");
     return json({ count, lastT: Number.isFinite(lastT) ? lastT : null, expiresAt: row.expires_at.getTime() });
@@ -203,7 +211,7 @@ async function extend(userId: string, token: string): Promise<Response> {
 async function stop(userId: string, token: string): Promise<Response> {
   // Ending deletes the location data; the row only remains so viewers see "ended".
   await getPool().query(
-    `update live_shares set ended_at = coalesce(ended_at, now()), points = '[]'::jsonb, stats = '{}'::jsonb
+    `update live_shares set ended_at = coalesce(ended_at, now()), points = '[]'::jsonb, stats = '{}'::jsonb, photos = '[]'::jsonb
      where token = $1 and user_id = $2`,
     [token, userId],
   );

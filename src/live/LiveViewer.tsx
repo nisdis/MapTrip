@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, Marker, useMap } from "react-leaflet";
 import L from "leaflet";
-import { Crosshair, Radio } from "lucide-react";
+import { Crosshair, Radio, X } from "lucide-react";
 import "leaflet/dist/leaflet.css";
 import { VectorBasemap } from "../components/VectorBasemap";
 import { TripLayer } from "../components/TripLayer";
-import type { TrackPoint } from "../types/trip";
-import { fetchLiveView, type LivePoint, type LiveView } from "../services/liveShare";
+import { MediaPins } from "../components/MediaPins";
+import type { TrackPoint, TripPhoto } from "../types/trip";
+import { fetchLiveView, livePhotoUrl, type LivePoint, type LiveView } from "../services/liveShare";
 import { formatClock, formatKm, formatSpeedKmh } from "../utils/tripStats";
 
 /** Same pace as the sharer's uploads. */
@@ -97,6 +98,7 @@ export default function LiveViewer({ token }: { token: string }) {
   const [error, setError] = useState<string | null>(null);
   const [follow, setFollow] = useState(true);
   const [now, setNow] = useState(() => Date.now());
+  const [photo, setPhoto] = useState<string | null>(null);
   const copy = useRef({ total: 0, rev: 0 });
 
   const load = useCallback(
@@ -149,6 +151,15 @@ export default function LiveViewer({ token }: { token: string }) {
   const lng = view?.current?.lng;
   const current = useMemo<[number, number] | null>(() => (lat != null && lng != null ? [lat, lng] : null), [lat, lng]);
   const onUserMove = useCallback(() => setFollow(false), []);
+  // Photos they chose to share, pinned where they were taken.
+  const photos = view?.photos;
+  const media = useMemo<TripPhoto[]>(
+    () => (photos ?? []).map((p) => ({ id: p.id, addedAt: p.t, takenAt: p.t, kind: "photo", lat: p.lat, lng: p.lng })),
+    [photos],
+  );
+  const openPhoto = useCallback((group: TripPhoto[], i: number) => setPhoto(group[i].id), []);
+  // A photo that's no longer shared closes.
+  const shownPhoto = photo && media.some((m) => m.id === photo) ? photo : null;
 
   if (ended) return <EndedCard state={ended} />;
 
@@ -169,6 +180,7 @@ export default function LiveViewer({ token }: { token: string }) {
       >
         <VectorBasemap />
         <TripLayer track={track} fitKey={track.length > 1 ? "first" : null} bottomInset={220} />
+        <MediaPins media={media} onOpen={openPhoto} />
         {current && <Marker position={current} icon={dotIcon(stale || paused)} />}
         <Follow to={current} follow={follow} onUserMove={onUserMove} />
       </MapContainer>
@@ -231,6 +243,20 @@ export default function LiveViewer({ token }: { token: string }) {
           />
         </div>
       </section>
+
+      {shownPhoto && (
+        <div
+          role="dialog"
+          aria-label="Trip photo"
+          className="fixed inset-0 z-[1100] flex items-center justify-center bg-black/90"
+          onClick={() => setPhoto(null)}
+        >
+          <img src={livePhotoUrl(token, shownPhoto)} alt="Trip photo" className="max-h-full max-w-full object-contain" />
+          <button type="button" aria-label="Close photo" className="absolute right-3 top-3 rounded-full bg-white/20 p-2 text-white">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

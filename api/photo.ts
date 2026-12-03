@@ -2,6 +2,7 @@ import { get } from "@vercel/blob";
 import { getAuth } from "./_lib/auth.js";
 import { getPool } from "./_lib/db.js";
 import { stripJpegMetadata } from "./_lib/publicTrip.js";
+import { PHOTO_ID_RE, TOKEN_RE, visiblePhotos, type LivePhoto, type LivePoint } from "./_lib/live.js";
 
 // Private photos are only readable through this route: by their owner, or by
 // anyone for photos the owner chose to show on a shared trip.
@@ -31,9 +32,34 @@ async function sharedPhoto(tripId: string, photoId: string): Promise<Response> {
   });
 }
 
+/** A photo on a live map: only while that live link is running, and if it's shown there. */
+async function livePhoto(token: string, photoId: string): Promise<Response> {
+  const notFound = Response.json({ message: "Not found" }, { status: 404 });
+  if (!TOKEN_RE.test(token) || !PHOTO_ID_RE.test(photoId)) return notFound;
+  const { rows } = await getPool().query<{ user_id: string; photos: LivePhoto[]; points: LivePoint[] }>(
+    "select user_id, photos, points from live_shares where token = $1 and ended_at is null and expires_at > now()",
+    [token],
+  );
+  const share = rows[0];
+  const id = photoId.toLowerCase();
+  if (!share || !visiblePhotos(share.photos ?? [], share.points).some((p) => p.id === id)) return notFound;
+  const blob = await get(`trips/${share.user_id}/${id}.jpg`, { access: "private" });
+  if (!blob || blob.statusCode !== 200) return notFound;
+  const bytes = stripJpegMetadata(new Uint8Array(await new Response(blob.stream).arrayBuffer()));
+  return new Response(new Uint8Array(bytes), {
+    headers: {
+      "Content-Type": "image/jpeg",
+      // Short: once sharing stops, the photo goes soon.
+      "Cache-Control": "public, max-age=60, s-maxage=60",
+    },
+  });
+}
+
 export async function GET(request: Request): Promise<Response> {
   try {
     const url = new URL(request.url);
+    const live = url.searchParams.get("live");
+    if (live != null) return await livePhoto(live, url.searchParams.get("photo") ?? "");
     const tripId = url.searchParams.get("trip");
     const photoId = url.searchParams.get("photo");
     if (tripId != null && photoId != null) return await sharedPhoto(tripId, photoId);

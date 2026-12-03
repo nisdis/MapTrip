@@ -5,6 +5,14 @@ import type { TrackPoint } from "../types/trip";
 export type LivePoint = [number, number, number, number | null, 0 | 1];
 export type ShareDuration = "1h" | "8h" | "trip";
 
+/** A photo on the live map (see api/_lib/live.ts). */
+export interface LivePhoto {
+  id: string;
+  lat: number;
+  lng: number;
+  t: number;
+}
+
 export interface LiveStats {
   distanceM: number;
   estimatedM: number;
@@ -30,6 +38,8 @@ export type LiveView =
       points: LivePoint[];
       current: { lat: number; lng: number; t: number } | null;
       nearStart: boolean;
+      /** missing from servers older than live photos */
+      photos?: LivePhoto[];
     };
 
 export class LiveShareError extends Error {
@@ -71,9 +81,21 @@ async function post<T>(body: unknown, keepalive = false): Promise<T> {
 export const startLiveShare = (duration: ShareDuration, tripStartedAt: number) =>
   post<{ token: string; expiresAt: number }>({ action: "start", duration, tripStartedAt });
 
-/** The server keeps only points newer than its newest one, and says which that is (lastT). */
-export const sendLiveUpdate = (token: string, points: LivePoint[], status: "recording" | "paused", stats: LiveStats) =>
-  post<{ count: number; lastT: number | null; expiresAt: number }>({ action: "update", token, points, status, stats });
+/**
+ * The server keeps only points newer than its newest one, and says which that is (lastT).
+ * `photos`, when given, is the whole list of photos to show (none turns them off).
+ */
+export const sendLiveUpdate = (
+  token: string,
+  points: LivePoint[],
+  status: "recording" | "paused",
+  stats: LiveStats,
+  photos?: LivePhoto[],
+) => post<{ count: number; lastT: number | null; expiresAt: number }>({ action: "update", token, points, status, stats, ...(photos ? { photos } : {}) });
+
+/** A photo on a live map, while that link is running. */
+export const livePhotoUrl = (token: string, photoId: string) =>
+  `/api/photo?live=${encodeURIComponent(token)}&photo=${encodeURIComponent(photoId)}`;
 
 /** Index of the first point after time t (the track is in time order). */
 export function firstAfter(track: { t: number }[], t: number): number {

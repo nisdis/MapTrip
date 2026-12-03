@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { TrackPoint } from "../types/trip";
+import { isVideo, type TrackPoint, type TripPhoto } from "../types/trip";
+import { uploadPhoto } from "../services/cloudTrips";
 import type { RecorderStatus } from "./useTripRecorder";
 import { callApp, isInApp } from "../services/appBridge";
 import {
@@ -12,6 +13,7 @@ import {
   startLiveShare,
   stopLiveShare,
   toLivePoint,
+  type LivePhoto,
   type LiveStats,
   type ShareDuration,
 } from "../services/liveShare";
@@ -20,6 +22,7 @@ import { track as trackUsage } from "../services/usage";
 /** How often the trail and stats are uploaded while sharing. */
 export const LIVE_UPDATE_MS = 20_000;
 const STORAGE_KEY = "liveShareToken";
+const PHOTOS_KEY = "liveSharePhotos";
 /** After a failed upload with no connection: try again soon, then less often (the 20 s timer carries on too). */
 const RETRY_MS = [2_000, 4_000, 8_000];
 
@@ -36,6 +39,28 @@ interface Inputs {
   startedAt: number;
   track: TrackPoint[];
   stats: LiveStats;
+  /** Photos and videos added while recording */
+  media?: TripPhoto[];
+  userId?: string | null;
+  /** A photo went to the cloud for the live map: the trip won't upload it again. */
+  onPhotoUploaded?: (id: string, cloudPath: string) => void;
+}
+
+/** Photos (not videos) taken during this trip, with a place on the map. */
+export function livePhotosOf(media: TripPhoto[], startedAt: number): TripPhoto[] {
+  return media.filter(
+    (m) => !isVideo(m) && m.lat != null && m.lng != null && (m.takenAt ?? m.addedAt) >= startedAt - 60_000,
+  );
+}
+
+const toLivePhoto = (m: TripPhoto): LivePhoto => ({ id: m.id, lat: m.lat!, lng: m.lng!, t: m.takenAt ?? m.addedAt });
+
+function readPhotosChoice(): boolean {
+  try {
+    return localStorage.getItem(PHOTOS_KEY) === "1";
+  } catch {
+    return false;
+  }
 }
 
 const remember = (token: string | null) => {
@@ -55,16 +80,22 @@ const remember = (token: string | null) => {
  * back online everything since the last accepted point goes up (in batches of
  * 2,000). The share ends when the trip does.
  */
-export function useLiveShare({ status, startedAt, track, stats }: Inputs) {
+export function useLiveShare({ status, startedAt, track, stats, media = [], userId = null, onPhotoUploaded }: Inputs) {
   const [share, setShare] = useState<ActiveShare | null>(null);
   const [lastSyncAt, setLastSyncAt] = useState<number | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   /** Shown once after a share ends by itself (time ran out) */
   const [endedNotice, setEndedNotice] = useState<string | null>(null);
 
+  /** Show photos taken on the trip on the live map (off unless chosen). */
+  const [sharePhotos, setSharePhotosState] = useState(readPhotosChoice);
+
   // Latest values for the timer, without restarting it on every GPS fix.
-  const latest = useRef({ status, track, stats });
-  latest.current = { status, track, stats };
+  const latest = useRef({ status, track, stats, media, userId, onPhotoUploaded, sharePhotos, startedAt });
+  latest.current = { status, track, stats, media, userId, onPhotoUploaded, sharePhotos, startedAt };
+  /** The photo list the server has for this share (ids, in order). */
+  const sentPhotos = useRef("");
+  const photosBusy = useRef(false);
   const sentT = useRef(-Infinity); // time of the newest point the server has
   // Picked up a share already running (app, after a reload): ask the server
   // where it is before sending, instead of offering it the whole trail.
@@ -102,6 +133,7 @@ export function useLiveShare({ status, startedAt, track, stats }: Inputs) {
     setShare(null);
     remember(null);
     sentT.current = -Infinity;
+    sentPhotos.current = "";
     setProblem(null);
     setLastSyncAt(null);
     setEndedNotice(notice);
@@ -161,6 +193,64 @@ export function useLiveShare({ status, startedAt, track, stats }: Inputs) {
   const syncRef = useRef(sync);
   syncRef.current = sync;
 
+  /**
+   * Photos, apart from the trail so a slow upload never holds up the position:
+   * uploads the ones not in the cloud yet, then tells the server which to show.
+   * Anything that fails is tried again on the next tick.
+   */
+  const syncPhotos = useCallback(async (): Promise<void> => {
+    const current = shareRef.current;
+    if (!current || photosBusy.current) return;
+    photosBusy.current = true;
+    try {
+      const { media: m, userId: uid, sharePhotos: on, startedAt: from, onPhotoUploaded: uploaded } = latest.current;
+      const shown: LivePhoto[] = [];
+      if (on && uid) {
+        for (const photo of livePhotosOf(m, from)) {
+          if (shareRef.current?.token !== current.token) return;
+          if (!photo.cloudPath) {
+            try {
+              const path = await uploadPhoto(uid, photo);
+              if (!path) continue;
+              uploaded?.(photo.id, path);
+            } catch (e) {
+              console.warn("Live photo upload failed:", e);
+              continue;
+            }
+          }
+          shown.push(toLivePhoto(photo));
+        }
+      }
+      const key = shown.map((p) => p.id).join(",");
+      // Nothing to say: no photos yet and never sent any.
+      if (key === sentPhotos.current) return;
+      const { status: s, stats: st } = latest.current;
+      await sendLiveUpdate(current.token, [], s === "paused" ? "paused" : "recording", st, shown);
+      if (shareRef.current?.token === current.token) sentPhotos.current = key;
+    } catch (e) {
+      if (e instanceof LiveShareError && e.status === 410) end("Your live share has ended. The link no longer works.");
+    } finally {
+      photosBusy.current = false;
+    }
+  }, [end]);
+  const syncPhotosRef = useRef(syncPhotos);
+  syncPhotosRef.current = syncPhotos;
+
+  // A new photo, or photos turned on or off: send now, not at the next tick.
+  const photoIds = media.map((m) => m.id).join(",");
+  useEffect(() => {
+    if (shareRef.current) void syncPhotosRef.current();
+  }, [photoIds, sharePhotos, share]);
+
+  const setSharePhotos = useCallback((on: boolean) => {
+    setSharePhotosState(on);
+    try {
+      localStorage.setItem(PHOTOS_KEY, on ? "1" : "0");
+    } catch {
+      /* remembered for this visit only */
+    }
+  }, []);
+
   // A share that ends takes its pending retry with it.
   useEffect(() => {
     if (share) return;
@@ -174,7 +264,10 @@ export function useLiveShare({ status, startedAt, track, stats }: Inputs) {
   useEffect(() => {
     if (!share) return;
     void sync();
-    const id = setInterval(() => void sync(), LIVE_UPDATE_MS);
+    const id = setInterval(() => {
+      void sync();
+      void syncPhotosRef.current();
+    }, LIVE_UPDATE_MS);
     return () => clearInterval(id);
   }, [share, sync]);
 
@@ -189,7 +282,10 @@ export function useLiveShare({ status, startedAt, track, stats }: Inputs) {
   // Back online after a dead zone: send the backlog now, not at the next tick.
   useEffect(() => {
     if (!share) return;
-    const onOnline = () => void sync();
+    const onOnline = () => {
+      void sync();
+      void syncPhotosRef.current();
+    };
     window.addEventListener("online", onOnline);
     return () => window.removeEventListener("online", onOnline);
   }, [share, sync]);
@@ -231,6 +327,7 @@ export function useLiveShare({ status, startedAt, track, stats }: Inputs) {
       const res = await startLiveShare(duration, startedAt);
       trackUsage("live_share_started");
       sentT.current = -Infinity;
+      sentPhotos.current = "";
       remember(res.token);
       setShare({ token: res.token, url: liveUrl(res.token), expiresAt: res.expiresAt, atLimit: false });
     },
@@ -277,6 +374,8 @@ export function useLiveShare({ status, startedAt, track, stats }: Inputs) {
     }
     if (fromApp && fromApp.expiresAt > Date.now()) {
       sentT.current = -Infinity;
+      // The server may have photos from before the reload: send the list again.
+      sentPhotos.current = "?";
       askServerFirst.current = true;
       remember(fromApp.token);
       setShare({ token: fromApp.token, url: liveUrl(fromApp.token), expiresAt: fromApp.expiresAt, atLimit: false });
@@ -298,5 +397,7 @@ export function useLiveShare({ status, startedAt, track, stats }: Inputs) {
     start,
     extend,
     stop,
+    sharePhotos,
+    setSharePhotos,
   };
 }

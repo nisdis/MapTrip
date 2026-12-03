@@ -358,6 +358,9 @@ function App() {
       altitudeM: recorder.altitudeM,
       activeSeconds: recorder.activeSeconds,
     },
+    media: recordingMedia,
+    userId: auth.user?.id ?? null,
+    onPhotoUploaded: (id, cloudPath) => setRecordingMedia((m) => m.map((p) => (p.id === id ? { ...p, cloudPath } : p))),
   });
   const [showLiveShare, setShowLiveShare] = useState(false);
   const [selectedGap, setSelectedGap] = useState<number | null>(null);
@@ -1303,6 +1306,8 @@ function App() {
           onStart={liveShare.start}
           onExtend={liveShare.extend}
           onStop={liveShare.stop}
+          sharePhotos={liveShare.sharePhotos}
+          onSharePhotos={liveShare.setSharePhotos}
           onClose={() => setShowLiveShare(false)}
         />
       )}

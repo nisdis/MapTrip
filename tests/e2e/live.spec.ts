@@ -173,3 +173,65 @@ test("live share sends only new points; offline it keeps them and sends the lot 
   await expect.poll(() => failNext).toBe(false);
   await expect.poll(() => sent.flat().length, { timeout: 5000 }).toBe(3);
 });
+
+test("share photos live: a photo added while sharing shows on the viewer's map", async ({ page, browser }) => {
+  // The photo store, as Vercel Blob would answer.
+  const uploaded: string[] = [];
+  await page.route("**/api/photos/upload", (r) =>
+    r.fulfill({ json: { type: "blob.generate-client-token", clientToken: `vercel_blob_client_store1_${Buffer.from("x").toString("base64")}` } }),
+  );
+  await page.route(/vercel\.com\/api\/blob|blob\.vercel-storage\.com/, (r) => {
+    const path = new URL(r.request().url()).searchParams.get("pathname") ?? r.request().url();
+    uploaded.push(path);
+    return r.fulfill({ json: { url: `https://store1.private.blob.vercel-storage.com/${path}`, downloadUrl: "", pathname: path, contentType: "image/jpeg", contentDisposition: "" } });
+  });
+
+  await page.goto("/");
+  await page.waitForSelector(".leaflet-container");
+  await fix(page, 12.97, 77.6, 0, 0);
+  await page.getByRole("button", { name: "Record a trip" }).click();
+  for (let i = 1; i <= 7; i++) await fix(page, 12.97 + i * 0.001, 77.6, i, 12, 905);
+
+  const hud = page.locator('section[aria-label="Trip recorder"]');
+  await hud.getByRole("button", { name: "Share live location" }).click();
+  const sheet = page.getByRole("dialog", { name: "Share live location" });
+  await sheet.getByLabel("Email").fill("photos@test.com");
+  await sheet.getByLabel("Password").fill("password123");
+  await sheet.getByText("New here? Create an account").click();
+  await sheet.getByRole("button", { name: "Create account" }).click();
+  const photos = sheet.getByRole("checkbox", { name: /Share photos live/ });
+  await expect(photos).not.toBeChecked(); // off unless chosen
+  await photos.check();
+  await sheet.getByRole("button", { name: "Start sharing" }).click();
+  await expect(sheet).toContainText(/Last sent/, { timeout: 10_000 });
+  const link = await sheet.getByLabel("Live link").inputValue();
+  await sheet.getByRole("button", { name: "Close" }).click();
+
+  // A photo taken after the last fix (7 s in): placed at the end of the route, ~780 m from the start.
+  await page.waitForTimeout(8000);
+  await hud.getByRole("button", { name: "Add photo or video" }).click();
+  await page
+    .getByRole("menuitem", { name: "Choose from gallery" })
+    .locator("input")
+    .setInputFiles({ name: "now.jpg", mimeType: "image/jpeg", buffer: (await import("node:fs")).readFileSync("tests/e2e/media/photo-plain.jpg") });
+  await expect.poll(() => uploaded.length, { timeout: 10_000 }).toBe(1);
+  expect(uploaded[0]).toMatch(/trips\/[^/]+\/[0-9a-f-]{36}\.jpg/);
+
+  const ctx = await browser.newContext();
+  await isolate(ctx);
+  const viewer = await ctx.newPage();
+  await viewer.goto(new URL(link).pathname);
+  const pin = viewer.locator(".media-pin");
+  await expect(pin).toHaveCount(1, { timeout: 10_000 });
+  await pin.click();
+  await expect(viewer.getByRole("dialog", { name: "Trip photo" }).locator("img")).toHaveAttribute("src", /\/api\/photo\?live=.+&photo=[0-9a-f-]{36}/);
+
+  // Turned off: the pin goes.
+  await hud.getByRole("button", { name: /Manage live link/ }).click();
+  await sheet.getByRole("checkbox", { name: /Share photos live/ }).uncheck();
+  await page.waitForTimeout(1000);
+  await viewer.reload();
+  await expect(viewer.getByRole("status").first()).toContainText("Live");
+  await expect(viewer.locator(".media-pin")).toHaveCount(0);
+  await ctx.close();
+});

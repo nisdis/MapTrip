@@ -67,6 +67,8 @@ try {
     );
     create index if not exists live_shares_user_idx on live_shares (user_id);
     create index if not exists live_shares_expires_idx on live_shares (expires_at);
+    -- Photos shown on the live map (only if the sharer turned it on): [{ id, lat, lng, t }]
+    alter table live_shares add column if not exists photos jsonb not null default '[]'::jsonb;
   `);
   console.log("[migrate] live_shares table ok");
 
