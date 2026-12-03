@@ -120,6 +120,9 @@ withSw("save an area: its map tiles are served offline, even after the map data 
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Saved “Testville”" })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("button", { name: /^Testville/ })).toBeVisible();
+  // Saved only in the saved area, not also in the maps looked at lately (the stub map style draws no tiles itself).
+  expect(await page.evaluate(async () => (await (await caches.open("saved-areas")).keys()).filter((k) => k.url.endsWith(".pbf")).length)).toBeGreaterThan(0);
+  expect(await page.evaluate(async () => (await (await caches.open("map-tiles")).keys()).length)).toBe(0);
 
   // Offline, with a newer map version in the address: still served from the saved area.
   const { z, x, y } = await page.evaluate(async () => {

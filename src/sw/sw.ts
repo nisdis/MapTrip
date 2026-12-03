@@ -7,7 +7,7 @@ import { NavigationRoute, registerRoute } from "workbox-routing";
 import { CacheFirst, StaleWhileRevalidate } from "workbox-strategies";
 import { ExpirationPlugin } from "workbox-expiration";
 import { CacheableResponsePlugin } from "workbox-cacheable-response";
-import { SAVED_CACHE, TILE_INDEX_PATH_RE, TILE_RE, savedTileKey } from "./tiles";
+import { SAVED_CACHE, SAVE_MARK, TILE_INDEX_PATH_RE, TILE_RE, savedTileKey } from "./tiles";
 
 declare const self: ServiceWorkerGlobalScope & { __WB_MANIFEST: (string | { url: string; revision: string | null })[] };
 
@@ -24,12 +24,14 @@ registerRoute(
 const ok = new CacheableResponsePlugin({ statuses: [0, 200] });
 
 // Map tiles: as you browse (kept a week), else from a saved area.
+// Downloads for a saved area (marked SAVE_MARK) skip this: they go only into
+// the saved area, so they don't push out the maps you looked at.
 const browsed = new CacheFirst({
   cacheName: "map-tiles",
   plugins: [ok, new ExpirationPlugin({ maxEntries: 3000, maxAgeSeconds: 7 * 24 * 3600 })],
 });
 registerRoute(
-  ({ url }) => TILE_RE.test(url.href),
+  ({ url }) => url.hash !== SAVE_MARK && TILE_RE.test(url.origin + url.pathname),
   async (options) => {
     const m = options.request.url.match(TILE_RE)!;
     try {

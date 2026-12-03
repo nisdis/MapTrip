@@ -1,5 +1,5 @@
 import localforage from "localforage";
-import { SAVED_CACHE, savedTileKey, tilesFor } from "../sw/tiles";
+import { SAVED_CACHE, SAVE_MARK, savedTileKey, tilesFor } from "../sw/tiles";
 import { haversine } from "../utils/geo";
 import type { Bounds } from "./placeService";
 
@@ -146,7 +146,8 @@ export async function saveArea(
       for (let attempt = 0; attempt < RETRY_WAIT_MS.length && !res; attempt++) {
         await wait(RETRY_WAIT_MS[attempt], signal);
         try {
-          const r = await fetch(url, { signal });
+          // Straight to the saved area, not also into the maps looked at lately.
+          const r = await fetch(url + SAVE_MARK, { signal, cache: "no-store" });
           if (r.ok || r.status === 204) res = r;
         } catch (e) {
           if (signal.aborted) throw e;

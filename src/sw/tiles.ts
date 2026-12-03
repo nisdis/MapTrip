@@ -9,6 +9,13 @@ export const TILE_RE = /^https:\/\/tiles\.openfreemap\.org\/[a-z_]*planet\/[^/]+
 /** The address of a tile set's index (TileJSON), e.g. /planet or /backup_planet. */
 export const TILE_INDEX_PATH_RE = /^\/[a-z_]*planet$/;
 
+/**
+ * Added to tile downloads for a saved area. The server never sees it (the part
+ * after # isn't sent), but the service worker does: those go only into the
+ * saved area, not also into the maps looked at lately.
+ */
+export const SAVE_MARK = "#saved-area";
+
 /** Cache for "Save this area": kept until the area is removed, never expires. */
 export const SAVED_CACHE = "saved-areas";
 
