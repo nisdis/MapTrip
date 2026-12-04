@@ -113,9 +113,9 @@ test("search: pasted coordinates drop a pin there", async ({ page }) => {
   await expect(page.locator('[role=dialog][aria-label="Place details"]')).toBeVisible();
 });
 
-// Google's share button usually leads to a link with only the place's name and
-// address (q=…&ftid=…), no coordinates: the app looks the place up and pins it.
-const GOOGLE_NAME_ONLY = "https://maps.google.com/maps?q=Toit,+298,+100+Feet+Rd,+Indiranagar,+Bengaluru,+Karnataka+560038&ftid=0x3bae3e11f6c9e8b1:0x1c5d9c7ea4a8e0a0&entry=gps";
+// Some Google links have only the place's name and address (no coordinates or
+// place id): the app looks the place up and pins it.
+const GOOGLE_NAME_ONLY = "https://maps.google.com/maps?q=Toit,+298,+100+Feet+Rd,+Indiranagar,+Bengaluru,+Karnataka+560038&entry=gps";
 
 async function nameOnlyShare(page: Page) {
   const asked: string[] = [];
@@ -193,4 +193,31 @@ test("search: Find nearby lists places of that kind on the map", async ({ page }
   await page.getByRole("region", { name: "Find nearby" }).getByRole("button", { name: "Petrol" }).click();
   await expect(page.getByPlaceholder("Search, or paste a map link")).toHaveCount(0);
   await expect(page.getByText("Pump One").first()).toBeVisible();
+});
+
+test("search: a link with only coordinates shows the address there", async ({ page }) => {
+  await page.route(/\/api\/maplink\?/, (r) => r.fulfill({ json: { url: "https://maps.google.com/?q=20.5921678,78.9761334&entry=gps&g_st=ic" } }));
+  await page.route(/nominatim\.openstreetmap\.org\/reverse/, (r) =>
+    r.fulfill({ json: { place_id: 9, lat: "20.5921", lon: "78.9761", category: "highway", type: "residential", display_name: "Jamthi Road, Betul, Madhya Pradesh, India", address: { road: "Jamthi Road", county: "Betul", state: "Madhya Pradesh", country_code: "in" } } }),
+  );
+  await page.route(/nominatim\.openstreetmap\.org\/search/, (r) => r.fulfill({ json: [] }));
+  await page.goto("/");
+  await page.waitForSelector(".leaflet-container");
+  await search(page, "https://maps.app.goo.gl/6JYaeQoHGQ73kj4D6?g_st=ic");
+  const sheet = page.locator('[role=dialog][aria-label="Place details"]');
+  await expect(sheet).toContainText("Betul");
+  await expect(sheet).not.toContainText(/^pin$/m);
+});
+
+test("search: a real Google share (name and place id only) pins the exact spot", async ({ page }) => {
+  await page.route(/\/api\/maplink\?/, (r) =>
+    r.fulfill({ json: { url: "https://www.google.com/maps/place/Karmelaram,+Railway+Station+road,+Carmelaram,+Janatha+Colony,+Chikkabellandur,+Bengaluru,+Karnataka+560035/data=!4m2!3m1!1s0x3bae12e72861a44f:0xe62cfc4cfeb2516d?entry=gps&g_st=ac" } }),
+  );
+  await page.route(/nominatim\.openstreetmap\.org/, (r) => r.fulfill({ json: [] }));
+  await page.goto("/");
+  await page.waitForSelector(".leaflet-container");
+  await search(page, "https://maps.app.goo.gl/MEbkGR1PvK4iWCGp6?g_st=ac");
+  const sheet = page.locator('[role=dialog][aria-label="Place details"]');
+  await expect(sheet).toContainText("Karmelaram");
+  await expect(sheet).toContainText("12.90736, 77.70579");
 });

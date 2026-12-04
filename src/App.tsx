@@ -856,7 +856,7 @@ function App() {
       placeLookup.openKnown({
         id: result.osmId ?? `pin/${lat.toFixed(6)},${lng.toFixed(6)}`,
         name: result.name,
-        category: result.type ?? null,
+        category: result.type && result.type !== "pin" ? result.type : null,
         address: result.displayName.startsWith(prefix) ? result.displayName.slice(prefix.length) : result.displayName,
         lat,
         lng,

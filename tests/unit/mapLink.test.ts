@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isGoogleHost, parseMapLink } from "../../api/_lib/mapLink";
+import { isGoogleHost, parseMapLink, s2CellCenter } from "../../api/_lib/mapLink";
 
 const pt = (lat: number, lng: number, name?: string) => (name ? { kind: "point", lat, lng, name } : { kind: "point", lat, lng });
 
@@ -71,5 +71,28 @@ describe("map links", () => {
   it("only Google's own hosts are followed", () => {
     expect(["www.google.com", "maps.google.co.in", "consent.google.com", "maps.app.goo.gl"].every(isGoogleHost)).toBe(true);
     expect(["evil.com", "google.com.evil.com", "localhost", "169.254.169.254"].some(isGoogleHost)).toBe(false);
+  });
+});
+
+describe("Google place ids", () => {
+  it("reads the exact spot from a share link with only a name and place id", () => {
+    const link = parseMapLink(
+      "https://www.google.com/maps/place/Karmelaram,+Railway+Station+road,+Carmelaram,+Janatha+Colony,+Chikkabellandur,+Bengaluru,+Karnataka+560035/data=!4m2!3m1!1s0x3bae12e72861a44f:0xe62cfc4cfeb2516d?utm_source=mstt_1&entry=gps&g_st=ac",
+    );
+    expect(link).toMatchObject({ kind: "point", name: "Karmelaram" });
+    // Carmelaram railway station is at 12.90734, 77.70574.
+    expect((link as { lat: number }).lat).toBeCloseTo(12.90736, 4);
+    expect((link as { lng: number }).lng).toBeCloseTo(77.70579, 4);
+  });
+
+  it("reads ?ftid= the same way", () => {
+    const link = parseMapLink("https://maps.google.com/maps?q=Cubbon+Park,+Bengaluru&ftid=0x3bae1670c9b44e6d:0xf8dfc3e8517e4fe0");
+    expect(link).toMatchObject({ kind: "point", name: "Cubbon Park" });
+    expect((link as { lat: number }).lat).toBeCloseTo(12.97337, 4);
+  });
+
+  it("ignores ids that aren't map cells", () => {
+    expect(s2CellCenter("0xffffffffffffffff")).toBeNull();
+    expect(s2CellCenter("hello")).toBeNull();
   });
 });

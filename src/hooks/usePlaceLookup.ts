@@ -65,9 +65,15 @@ export function usePlaceLookup() {
     setPlace(stored);
     setError(null);
     setStatus("ready");
+    // A dropped pin (e.g. from a pasted link): find its address, and the place
+    // there if one is right under it; a name it already has stays.
     const fresh = /^(node|way|relation)\//.test(snap.id)
       ? lookupById(snap.id, ctrl.signal)
-      : Promise.resolve(null);
+      : snap.id.startsWith("pin/")
+        ? lookupPlace(snap.lat, snap.lng, null, 30, ctrl.signal).then((d) =>
+            ({ ...d, name: snap.name && snap.name !== "Dropped pin" ? snap.name : (d.name ?? snap.name), lat: snap.lat, lng: snap.lng }),
+          )
+        : Promise.resolve(null);
     fresh
       .then((details) => {
         if (ctrl.signal.aborted || !details) return;

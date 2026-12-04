@@ -91,6 +91,63 @@ function fromGeo(text: string): MapLink | null {
   return at ? point(at[0], at[1]) : null;
 }
 
+// Google's place ids ("0x3bae12e72861a44f:0xe62c…", in ?ftid= or in the link's
+// data as !1s0x…) start with the place's S2 map cell, which gives its exact
+// spot. Share links usually carry only this and the name, no coordinates.
+const POS_TO_IJ = [
+  [0, 1, 3, 2],
+  [0, 2, 3, 1],
+  [3, 2, 0, 1],
+  [3, 1, 0, 2],
+];
+const POS_TO_ORIENTATION = [1, 0, 0, 3];
+
+/** The middle of an S2 cell, as [lat, lng]; null if it isn't a cell. */
+export function s2CellCenter(hex: string): [number, number] | null {
+  if (!/^0x[0-9a-f]{16}$/i.test(hex)) return null;
+  const id = BigInt(hex);
+  const face = Number(id >> BigInt(61));
+  if (face > 5 || id === BigInt(0)) return null;
+  const lsb = id & -id;
+  const lsbIndex = lsb.toString(2).length - 1;
+  if (lsbIndex % 2 !== 0) return null;
+  const level = 30 - lsbIndex / 2;
+  let orientation = face & 1;
+  let i = 0;
+  let j = 0;
+  for (let k = 0; k < level; k++) {
+    const pos = Number((id >> BigInt(61 - 2 * (k + 1))) & BigInt(3));
+    const ij = POS_TO_IJ[orientation][pos];
+    i = i * 2 + (ij >> 1);
+    j = j * 2 + (ij & 1);
+    orientation ^= POS_TO_ORIENTATION[pos];
+  }
+  const size = 2 ** (30 - level);
+  const toUV = (n: number) => {
+    const st = (n * size + size / 2) / 2 ** 30;
+    return st >= 0.5 ? (4 * st * st - 1) / 3 : (1 - 4 * (1 - st) ** 2) / 3;
+  };
+  const u = toUV(i);
+  const v = toUV(j);
+  const [x, y, z] = [
+    [1, u, v],
+    [-u, 1, v],
+    [-u, -v, 1],
+    [-1, -v, -u],
+    [v, -1, -u],
+    [v, u, -1],
+  ][face];
+  const rad = 180 / Math.PI;
+  return [Math.atan2(z, Math.hypot(x, y)) * rad, Math.atan2(y, x) * rad];
+}
+
+/** Where a Google place id says the place is. */
+function googlePlaceId(url: URL, href: string): [number, number] | null {
+  const id = url.searchParams.get("ftid") ?? /!1s(0x[0-9a-f]{16}):0x[0-9a-f]+/i.exec(href)?.[1] ?? null;
+  const at = id ? s2CellCenter(id.split(":")[0]) : null;
+  return at && valid(at[0], at[1]) ? at : null;
+}
+
 /** The last !3d<lat>!4d<lng> in a Google Maps link: the place's own pin. */
 function googlePin(href: string): [number, number] | null {
   const all = [...href.matchAll(new RegExp(String.raw`!3d(${NUM})!4d(${NUM})`, "g"))];
@@ -113,6 +170,14 @@ function fromGoogle(url: URL): MapLink | null {
 
   const pin = googlePin(decode(url.href));
   if (pin) return point(pin[0], pin[1], name);
+
+  const placeId = googlePlaceId(url, decode(url.href));
+  const q = url.searchParams.get("q") ?? url.searchParams.get("query");
+  if (placeId) {
+    // "Karmelaram, Railway Station road, …": the name is the first part.
+    const label = name ?? (q && !coords(q) ? q : undefined);
+    return point(placeId[0], placeId[1], label?.split(",")[0]);
+  }
 
   for (const key of ["q", "query", "ll", "destination", "daddr", "center", "sll"]) {
     const v = url.searchParams.get(key);
