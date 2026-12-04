@@ -136,12 +136,25 @@ export function DirectionsSheet({
     const setLoading = end === "origin" ? setIsLoadingOrigin : setIsLoadingDestination;
     setLoading(true);
     setLinkError(null);
-    placeFromLink(text, nearRef.current[end], controller.signal)
+    let address: string | null = null;
+    // Show the link's address in the field while it's looked up.
+    placeFromLink(text, nearRef.current[end], controller.signal, (a) => {
+      address = a;
+      (end === "origin" ? setOriginInput : setDestinationInput)(a);
+    })
       .then((place) => {
         if (controller.signal.aborted) return;
-        if (!place) setLinkError({ end, message: "Couldn't find the place in that link. Try its name." });
-        else if (end === "origin") handleSelectOriginResult(place);
-        else handleSelectDestinationResult(place);
+        if (place) {
+          if (end === "origin") handleSelectOriginResult(place);
+          else handleSelectDestinationResult(place);
+        } else if (address) {
+          // Show what the address search finds, to pick from.
+          setLinkError({ end, message: "Couldn't pin that exact address. Pick it below, or shorten the address." });
+          (end === "origin" ? searchOrigin : searchDestination)(address);
+          (end === "origin" ? setShowOriginResults : setShowDestinationResults)(true);
+        } else {
+          setLinkError({ end, message: "That link doesn't show a place." });
+        }
       })
       .catch((error) => {
         if (controller.signal.aborted) return;

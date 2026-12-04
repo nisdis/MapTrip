@@ -34,36 +34,66 @@ export function SearchSheet({ onSearch, near, onCategory }: SearchSheetProps) {
     inputRef.current?.focus();
   }, []);
 
-  // A pasted map link or coordinates: go straight to that spot.
+  // A pasted map link or coordinates: show its address, look it up and pin it.
   const [readingLink, setReadingLink] = useState(false);
-  const pastedLink = isMapLink(query) ? query : "";
-  useEffect(() => {
-    if (!pastedLink) return;
+  const [linkNote, setLinkNote] = useState<string | null>(null);
+  const linkAbort = useRef<AbortController | null>(null);
+  // The address from a link, while it's being looked up (not searched as typed).
+  const linkAddress = useRef<string | null>(null);
+  useEffect(() => () => linkAbort.current?.abort(), []);
+  const openLink = (text: string) => {
+    linkAbort.current?.abort();
     const controller = new AbortController();
+    linkAbort.current = controller;
     setReadingLink(true);
     setFailed(null);
     setResults([]);
-    placeFromLink(pastedLink, nearRef.current, controller.signal)
+    let address: string | null = null;
+    placeFromLink(text, nearRef.current, controller.signal, (a) => {
+      address = a;
+      linkAddress.current = a;
+      setQuery(a);
+    })
       .then((place) => {
         if (controller.signal.aborted) return;
-        if (place) onSearchRef.current(place);
-        else setFailed("Couldn't find the place in that link. Try searching for its name.");
+        if (place) {
+          onSearchRef.current(place);
+          return;
+        }
+        if (address) {
+          // Show what the address search finds, to pick from.
+          linkAddress.current = null;
+          setActiveQuery(address);
+          setLinkNote("Couldn't pin that exact address. Pick it below, or shorten the address.");
+        } else {
+          setFailed("That link doesn't show a place.");
+        }
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
         console.error("Map link failed:", error);
-        setFailed(navigator.onLine ? "Couldn't open that link. Try again in a moment." : "You're offline. Short map links need a connection to open.");
+        setFailed(navigator.onLine ? "Couldn't open that link. Try again in a moment." : "You're offline. Map links need a connection to open.");
       })
       .finally(() => {
         if (!controller.signal.aborted) setReadingLink(false);
       });
-    return () => controller.abort();
-  }, [pastedLink]);
+  };
+
+  const handleChange = (value: string) => {
+    setQuery(value);
+    setLinkNote(null);
+    linkAddress.current = null;
+    if (isMapLink(value)) openLink(value);
+    else if (readingLink) {
+      linkAbort.current?.abort();
+      setReadingLink(false);
+    }
+  };
 
   // Debounce typing into activeQuery.
   useEffect(() => {
     const trimmed = query.trim();
-    if (!trimmed || isMapLink(trimmed)) {
+    if (!trimmed || isMapLink(trimmed) || trimmed === linkAddress.current) {
       setActiveQuery("");
       return;
     }
@@ -128,7 +158,7 @@ export function SearchSheet({ onSearch, near, onCategory }: SearchSheetProps) {
             ref={inputRef}
             type="text"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => handleChange(e.target.value)}
             placeholder="Search, or paste a map link"
             className="w-full px-4 py-3 pl-12 pr-12 bg-gray-100 border-0 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-base"
           />
@@ -137,9 +167,9 @@ export function SearchSheet({ onSearch, near, onCategory }: SearchSheetProps) {
           )}
         </div>
       </form>
-      {failed && (
+      {(failed ?? linkNote) && (
         <p role="alert" className="mt-2 text-sm text-[#9a6700]">
-          {failed}
+          {failed ?? linkNote}
         </p>
       )}
       {onCategory && !query.trim() && (

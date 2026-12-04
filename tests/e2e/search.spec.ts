@@ -141,6 +141,34 @@ test("search: a Google share with only a name and address still drops a pin", as
   expect(asked[asked.length - 1]).toBe("Toit, Indiranagar, Bengaluru, Karnataka");
 });
 
+test("search: when the map search can't find a link's address, the second search pins it", async ({ page }) => {
+  const photon: string[] = [];
+  await page.route(/\/api\/maplink\?/, (r) => r.fulfill({ json: { url: GOOGLE_NAME_ONLY } }));
+  await page.route(/nominatim\.openstreetmap\.org/, (r) => r.fulfill({ json: [] }));
+  await page.route(/photon\.komoot\.io/, (r) => {
+    photon.push(new URL(r.request().url()).searchParams.get("q")!);
+    return r.fulfill({
+      json: { features: [{ geometry: { coordinates: [77.6408, 12.9791] }, properties: { name: "Toit", street: "100 Feet Road", city: "Bengaluru", countrycode: "IN", osm_type: "N", osm_id: 42, osm_value: "pub" } }] },
+    });
+  });
+  await page.goto("/");
+  await page.waitForSelector(".leaflet-container");
+  await search(page, "https://maps.app.goo.gl/XyZ987");
+  await expect(page.locator('[role=dialog][aria-label="Place details"]')).toContainText("Toit");
+  expect(photon[0]).toContain("Toit");
+});
+
+test("search: a link's address nobody can find stays in the box, with what it finds to pick from", async ({ page }) => {
+  await page.route(/\/api\/maplink\?/, (r) => r.fulfill({ json: { url: GOOGLE_NAME_ONLY } }));
+  await page.route(/nominatim\.openstreetmap\.org/, (r) => r.fulfill({ json: [] }));
+  await page.route(/photon\.komoot\.io/, (r) => r.fulfill({ json: { features: [] } }));
+  await page.goto("/");
+  await page.waitForSelector(".leaflet-container");
+  await search(page, "https://maps.app.goo.gl/XyZ987");
+  await expect(page.getByPlaceholder("Search, or paste a map link")).toHaveValue(/^Toit, 298, 100 Feet Rd/);
+  await expect(page.getByRole("alert")).toContainText("Couldn't pin that exact address");
+});
+
 test("directions: a pasted map link sets that end of the route", async ({ page }) => {
   await nameOnlyShare(page);
   await page.goto("/");
