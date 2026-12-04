@@ -87,7 +87,7 @@ test("search: picking a result opens the place panel, with Directions to it", as
   await expect(sheet).toContainText("Lalbagh");
   await expect(sheet.getByRole("button", { name: "Save", exact: true })).toBeVisible();
   await sheet.getByRole("button", { name: "Directions", exact: true }).click();
-  await expect(page.getByPlaceholder("Enter destination")).toHaveValue(/Lalbagh/);
+  await expect(page.getByPlaceholder("Destination, or paste a map link")).toHaveValue(/Lalbagh/);
 });
 
 test("search: pasting a Google Maps share opens that place", async ({ page }) => {
@@ -111,4 +111,58 @@ test("search: pasted coordinates drop a pin there", async ({ page }) => {
   await page.waitForSelector(".leaflet-container");
   await search(page, "12.9716, 77.5946");
   await expect(page.locator('[role=dialog][aria-label="Place details"]')).toBeVisible();
+});
+
+// Google's share button usually leads to a link with only the place's name and
+// address (q=…&ftid=…), no coordinates: the app looks the place up and pins it.
+const GOOGLE_NAME_ONLY = "https://maps.google.com/maps?q=Toit,+298,+100+Feet+Rd,+Indiranagar,+Bengaluru,+Karnataka+560038&ftid=0x3bae3e11f6c9e8b1:0x1c5d9c7ea4a8e0a0&entry=gps";
+
+async function nameOnlyShare(page: Page) {
+  const asked: string[] = [];
+  await page.route(/\/api\/maplink\?/, (r) => r.fulfill({ json: { url: GOOGLE_NAME_ONLY } }));
+  await page.route(/nominatim\.openstreetmap\.org\/search/, (r) => {
+    const q = new URL(r.request().url()).searchParams.get("q")!;
+    asked.push(q);
+    // Like Nominatim: the full Google address finds nothing, the name and area do.
+    return r.fulfill({ json: q.includes("560038") ? [] : [{ ...place(42, "Toit", 12.9791, 77.6408, 0.4), type: "pub" }] });
+  });
+  return asked;
+}
+
+test("search: a Google share with only a name and address still drops a pin", async ({ page }) => {
+  const asked = await nameOnlyShare(page);
+  await page.route(/nominatim\.openstreetmap\.org\/lookup/, (r) => r.fulfill({ json: [] }));
+  await page.goto("/");
+  await page.waitForSelector(".leaflet-container");
+  await search(page, "https://maps.app.goo.gl/XyZ987?g_st=awb");
+
+  const sheet = page.locator('[role=dialog][aria-label="Place details"]');
+  await expect(sheet).toContainText("Toit");
+  expect(asked[asked.length - 1]).toBe("Toit, Indiranagar, Bengaluru, Karnataka");
+});
+
+test("directions: a pasted map link sets that end of the route", async ({ page }) => {
+  await nameOnlyShare(page);
+  await page.goto("/");
+  await page.waitForSelector(".leaflet-container");
+  await openMenu(page, "Directions");
+  await page.getByPlaceholder("Destination, or paste a map link").fill("https://maps.app.goo.gl/XyZ987");
+  await expect(page.getByPlaceholder("Destination, or paste a map link")).toHaveValue("Toit");
+  await page.getByPlaceholder("Starting point, or paste a map link").fill("12.9716, 77.5946");
+  await expect(page.getByPlaceholder("Starting point, or paste a map link")).toHaveValue("Dropped pin");
+  await expect(page.getByRole("button", { name: "Show route" })).toBeVisible();
+});
+
+test("search: Find nearby lists places of that kind on the map", async ({ page }) => {
+  await page.route(/nominatim\.openstreetmap\.org\/search/, (r) => {
+    const url = new URL(r.request().url());
+    const [w, n, e, s] = url.searchParams.get("viewbox")!.split(",").map(Number);
+    return r.fulfill({ json: [{ ...place(5, "Pump One", (n + s) / 2, (w + e) / 2, 0.3), type: "fuel", class: "amenity", category: "amenity" }] });
+  });
+  await page.goto("/");
+  await page.waitForSelector(".leaflet-container");
+  await openMenu(page, "Search");
+  await page.getByRole("region", { name: "Find nearby" }).getByRole("button", { name: "Petrol" }).click();
+  await expect(page.getByPlaceholder("Search, or paste a map link")).toHaveCount(0);
+  await expect(page.getByText("Pump One").first()).toBeVisible();
 });

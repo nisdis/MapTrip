@@ -334,7 +334,7 @@ export const NEARBY_CATEGORIES: NearbyCategory[] = [
   { id: "atm", label: "ATMs", query: "atm", types: ["atm"] },
   { id: "hotel", label: "Hotels", query: "hotel", types: ["hotel", "hostel", "guest_house", "motel"] },
   { id: "hospital", label: "Hospitals", query: "hospital", types: ["hospital", "clinic"] },
-  { id: "pharmacy", label: "Pharmacies", query: "pharmacy", types: ["pharmacy", "chemist"] },
+  { id: "pharmacy", label: "Chemists", query: "pharmacy", types: ["pharmacy", "chemist"] },
 ];
 
 export interface Bounds {

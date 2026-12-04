@@ -120,9 +120,9 @@ test("Directions: Save route puts it in Saved › Routes (not Trips), on every d
   const a = await device(browser);
   await signIn(a, "signup", "routes@test.com");
   await openMenu(a, "Directions");
-  await a.getByPlaceholder("Enter starting point").fill("Kyoto Station");
+  await a.getByPlaceholder("Starting point, or paste a map link").fill("Kyoto Station");
   await a.getByRole("button", { name: /Kyoto Station/ }).first().click();
-  await a.getByPlaceholder("Enter destination").fill("Gion");
+  await a.getByPlaceholder("Destination, or paste a map link").fill("Gion");
   await a.getByRole("button", { name: /^Gion/ }).first().click();
   await a.getByRole("radiogroup", { name: "Travel mode" }).getByRole("radio", { name: "Car" }).click();
   await a.getByRole("button", { name: "Show route" }).click();
@@ -148,8 +148,8 @@ test("Directions: Save route puts it in Saved › Routes (not Trips), on every d
   await openMenu(b, "Saved");
   await b.getByRole("tab", { name: /Routes/ }).click();
   await b.getByRole("button", { name: /^Kyoto Station → Gion/ }).click();
-  await expect(b.getByPlaceholder("Enter destination")).toHaveValue("Gion");
-  await expect(b.getByPlaceholder("Enter starting point")).toHaveValue("Kyoto Station");
+  await expect(b.getByPlaceholder("Destination, or paste a map link")).toHaveValue("Gion");
+  await expect(b.getByPlaceholder("Starting point, or paste a map link")).toHaveValue("Kyoto Station");
   await expect(b.locator(".leaflet-overlay-pane path")).not.toHaveCount(0);
 });
 

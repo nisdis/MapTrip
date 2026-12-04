@@ -2,17 +2,21 @@ import React, { useEffect, useRef, useState } from "react";
 import { Search, Loader2 } from "lucide-react";
 import { SearchResults } from "./SearchResults";
 import { searchPlaces, type SearchResult } from "../services/searchService";
-import { isMapLink, resolveMapLink } from "../services/mapLinks";
+import { isMapLink, placeFromLink } from "../services/mapLinks";
+import { NEARBY_CATEGORIES, type NearbyCategory } from "../services/placeService";
+import { categoryStyle } from "../utils/categoryStyle";
 
 interface SearchSheetProps {
   onSearch: (location: SearchResult) => void;
   /** Search in and around here first (the middle of the map). */
   near?: [number, number] | null;
+  /** List places of a kind (restaurants, petrol…) on the map. */
+  onCategory?: (category: NearbyCategory) => void;
 }
 
 const DEBOUNCE_MS = 500;
 
-export function SearchSheet({ onSearch, near }: SearchSheetProps) {
+export function SearchSheet({ onSearch, near, onCategory }: SearchSheetProps) {
   // Read when a search starts, so moving the map doesn't search again.
   const nearRef = useRef(near);
   nearRef.current = near;
@@ -39,25 +43,11 @@ export function SearchSheet({ onSearch, near }: SearchSheetProps) {
     setReadingLink(true);
     setFailed(null);
     setResults([]);
-    resolveMapLink(pastedLink, controller.signal)
+    placeFromLink(pastedLink, nearRef.current, controller.signal)
       .then((place) => {
         if (controller.signal.aborted) return;
-        if (!place) {
-          setFailed("That link doesn't show a place.");
-        } else if (place.kind === "query") {
-          // Only a name or address: search for it.
-          setQuery(place.query);
-        } else {
-          const coords = `${place.lat.toFixed(5)}, ${place.lng.toFixed(5)}`;
-          onSearchRef.current({
-            id: -1,
-            name: place.name ?? "Dropped pin",
-            displayName: place.name ? `${place.name}, ${coords}` : coords,
-            location: [place.lat, place.lng],
-            type: "pin",
-            importance: 0,
-          });
-        }
+        if (place) onSearchRef.current(place);
+        else setFailed("Couldn't find the place in that link. Try searching for its name.");
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
@@ -151,6 +141,27 @@ export function SearchSheet({ onSearch, near }: SearchSheetProps) {
         <p role="alert" className="mt-2 text-sm text-[#9a6700]">
           {failed}
         </p>
+      )}
+      {onCategory && !query.trim() && (
+        <section aria-label="Find nearby" className="mb-4">
+          <h3 className="mb-2 text-sm font-medium text-gray-500">Find nearby</h3>
+          <div className="grid grid-cols-2 gap-2">
+            {NEARBY_CATEGORIES.map((c) => {
+              const { color, Icon } = categoryStyle(c.id);
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => onCategory(c)}
+                  className="flex items-center gap-2.5 rounded-xl border border-gray-200 px-3 py-2.5 text-left text-sm font-medium text-gray-900 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500"
+                >
+                  <Icon aria-hidden className="h-5 w-5 flex-shrink-0" style={{ color }} strokeWidth={2.25} />
+                  {c.label}
+                </button>
+              );
+            })}
+          </div>
+        </section>
       )}
       <SearchResults
         results={results}

@@ -58,9 +58,9 @@ test("directions: car, bike or walk from the right router; public transport open
   await expect(modes.getByRole("radio", { name: "Car" })).toHaveAttribute("aria-checked", "true");
   await expect(page.getByRole("link", { name: /Public transport/ })).toHaveCount(0); // needs a destination
 
-  await page.getByPlaceholder("Enter starting point").fill("Kyoto Station");
+  await page.getByPlaceholder("Starting point, or paste a map link").fill("Kyoto Station");
   await page.getByRole("button", { name: /Kyoto Station/ }).first().click();
-  await page.getByPlaceholder("Enter destination").fill("Gion");
+  await page.getByPlaceholder("Destination, or paste a map link").fill("Gion");
   await page.getByRole("button", { name: /^Gion/ }).first().click();
   // The destination was searched near the start (Kyoto Station), not anywhere.
   expect(searches.at(-1)).toMatch(/viewbox=134\.6624,35\.8841,136\.8552,34\.0875/);

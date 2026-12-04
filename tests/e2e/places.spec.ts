@@ -61,8 +61,8 @@ test("place sheet: details, save, Home, note, Saved tab, Home shortcut", async (
   await fix(page, 12.96, 77.59, 1, 0); // "Current location" needs a GPS fix
   await openMenu(page, "Directions");
   await page.locator(".overflow-y-auto").last().getByRole("button", { name: "Home", exact: true }).click();
-  await expect(page.getByPlaceholder("Enter destination")).toHaveValue("Home");
-  await expect(page.getByPlaceholder("Enter starting point")).toHaveValue("Current location");
+  await expect(page.getByPlaceholder("Destination, or paste a map link")).toHaveValue("Home");
+  await expect(page.getByPlaceholder("Starting point, or paste a map link")).toHaveValue("Current location");
 });
 
 test("nearby list: category pins, peeking sheet, open a result and go back", async ({ page }) => {

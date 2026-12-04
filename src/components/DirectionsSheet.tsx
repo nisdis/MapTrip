@@ -5,6 +5,7 @@ import { TRAVEL_MODES, transitUrl, type TravelMode } from "../services/travelMod
 import type { SearchResult } from "../services/searchService";
 import { searchPlaces, distanceLabel } from "../services/searchService";
 import { debounce } from "../utils/debounce";
+import { isMapLink, placeFromLink } from "../services/mapLinks";
 import { LocationData } from "../hooks/useLocationTracking";
 
 interface DirectionsSheetProps {
@@ -124,9 +125,44 @@ export function DirectionsSheet({
     };
   }, [searchOrigin, searchDestination]);
 
+  // A pasted map link or coordinates: use that spot straight away.
+  const [linkError, setLinkError] = useState<{ end: "origin" | "destination"; message: string } | null>(null);
+  const linkAbort = React.useRef<AbortController | null>(null);
+  useEffect(() => () => linkAbort.current?.abort(), []);
+  const openLink = (end: "origin" | "destination", text: string) => {
+    linkAbort.current?.abort();
+    const controller = new AbortController();
+    linkAbort.current = controller;
+    const setLoading = end === "origin" ? setIsLoadingOrigin : setIsLoadingDestination;
+    setLoading(true);
+    setLinkError(null);
+    placeFromLink(text, nearRef.current[end], controller.signal)
+      .then((place) => {
+        if (controller.signal.aborted) return;
+        if (!place) setLinkError({ end, message: "Couldn't find the place in that link. Try its name." });
+        else if (end === "origin") handleSelectOriginResult(place);
+        else handleSelectDestinationResult(place);
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        console.error("Map link failed:", error);
+        setLinkError({ end, message: navigator.onLine ? "Couldn't open that link. Try again in a moment." : "You're offline. Map links need a connection to open." });
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+  };
+
   const handleOriginChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
     setOriginInput(value);
+    setLinkError(null);
+    if (isMapLink(value)) {
+      searchOrigin.cancel();
+      setShowOriginResults(false);
+      openLink("origin", value);
+      return;
+    }
     searchOrigin(value);
     setShowOriginResults(true);
   };
@@ -134,6 +170,13 @@ export function DirectionsSheet({
   const handleDestinationChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
     setDestinationInput(value);
+    setLinkError(null);
+    if (isMapLink(value)) {
+      searchDestination.cancel();
+      setShowDestinationResults(false);
+      openLink("destination", value);
+      return;
+    }
     searchDestination(value);
     setShowDestinationResults(true);
   };
@@ -278,13 +321,16 @@ export function DirectionsSheet({
               type="text"
               value={originInput}
               onChange={handleOriginChange}
-              placeholder="Enter starting point"
+              placeholder="Starting point, or paste a map link"
               className="w-full px-4 py-3 bg-gray-100 border-0 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-base"
             />
             {isLoadingOrigin && (
               <Loader2 className="absolute right-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 animate-spin" />
             )}
           </div>
+          {linkError?.end === "origin" && (
+            <p role="alert" className="mt-2 text-sm text-[#9a6700]">{linkError.message}</p>
+          )}
           <button
             onClick={handleUseCurrentLocation}
             disabled={isGettingLocation}
@@ -337,13 +383,16 @@ export function DirectionsSheet({
               type="text"
               value={destinationInput}
               onChange={handleDestinationChange}
-              placeholder="Enter destination"
+              placeholder="Destination, or paste a map link"
               className="w-full px-4 py-3 bg-gray-100 border-0 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-base"
             />
             {isLoadingDestination && (
               <Loader2 className="absolute right-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 animate-spin" />
             )}
           </div>
+          {linkError?.end === "destination" && (
+            <p role="alert" className="mt-2 text-sm text-[#9a6700]">{linkError.message}</p>
+          )}
           {origin && destination && !routeShown && (
             <button
               onClick={onShowRoute}

@@ -1469,6 +1469,7 @@ function App() {
         {activeTab === "search" && (
           <SearchSheet
             onSearch={handleSearch}
+            onCategory={runNearby}
             near={
               boundsRef.current
                 ? [(boundsRef.current.south + boundsRef.current.north) / 2, (boundsRef.current.west + boundsRef.current.east) / 2]
