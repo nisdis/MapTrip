@@ -19,6 +19,8 @@ import {
   X,
   Grid3x3,
   Trophy,
+  Wifi,
+  WifiOff,
   type LucideIcon,
 } from "lucide-react";
 
@@ -29,6 +31,8 @@ interface SideMenuProps {
   onOpen: (panel: string) => void;
   activePanel: string | null;
   signedIn: boolean;
+  /** connected to the internet */
+  online?: boolean;
   /** signed-in person's id, for "My profile" */
   userId?: string | null;
   onExplore: () => void;
@@ -45,6 +49,7 @@ export function SideMenu({
   onOpen,
   activePanel,
   signedIn,
+  online = true,
   onExplore,
   onOfflineMaps,
   onPeople,
@@ -86,7 +91,16 @@ export function SideMenu({
         className="fixed inset-y-0 left-0 z-50 flex w-[min(20rem,85vw)] flex-col overflow-y-auto bg-white pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] shadow-2xl"
       >
         <div className="flex items-center justify-between px-5 py-4">
-          <span className="text-lg font-bold text-gray-800">Map Trip</span>
+          <div>
+            <span className="block text-lg font-bold text-gray-800">Map Trip</span>
+            <span
+              role="status"
+              className={`flex items-center gap-1.5 text-xs font-medium ${online ? "text-green-700" : "text-amber-700"}`}
+            >
+              {online ? <Wifi aria-hidden className="h-3.5 w-3.5" /> : <WifiOff aria-hidden className="h-3.5 w-3.5" />}
+              {online ? "Online" : "Offline: saved trips and maps still work"}
+            </span>
+          </div>
           <button ref={closeRef} type="button" onClick={onClose} aria-label="Close menu" className="rounded-full p-1.5 hover:bg-gray-100">
             <X className="h-5 w-5 text-gray-500" />
           </button>

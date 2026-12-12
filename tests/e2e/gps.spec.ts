@@ -43,3 +43,29 @@ test("a slow fix isn't treated as location off", async ({ page }) => {
   await page.waitForTimeout(300);
   await expect(page.getByRole("alert").filter({ hasText: "Location" })).toHaveCount(0);
 });
+
+test("GPS strength at the top: searching, then bars by how close the reading is", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector(".leaflet-container");
+  await expect(page.getByRole("button", { name: "Searching for GPS" })).toBeVisible();
+  await fix(page, 12.97, 77.6, 0, null, 900, 6);
+  const strong = page.getByRole("button", { name: "GPS strong, within 6 m" });
+  await expect(strong).toBeVisible();
+  await strong.click();
+  await expect(page.getByRole("status").filter({ hasText: "GPS strong, within 6 m" })).toBeVisible();
+  await fix(page, 12.97, 77.6, 1, null, 900, 50);
+  await expect(page.getByRole("button", { name: "GPS weak, within 50 m" })).toBeVisible();
+  await gpsError(page, 2);
+  await expect(page.getByRole("button", { name: "Location is off" })).toBeVisible();
+});
+
+test("online or offline is shown in the menu", async ({ page, context }) => {
+  await page.goto("/");
+  await page.waitForSelector(".leaflet-container");
+  await page.getByRole("button", { name: /menu/i }).first().click();
+  const menu = page.getByRole("navigation", { name: "Menu" });
+  await expect(menu.getByRole("status").first()).toHaveText("Online");
+  await context.setOffline(true);
+  await expect(menu.getByRole("status").first()).toContainText("Offline");
+  await context.setOffline(false);
+});

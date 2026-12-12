@@ -3,7 +3,8 @@ import { MapContainer, Marker, Polyline } from "react-leaflet";
 import { NearbyMarkers } from "./components/NearbyMarkers";
 import { VectorBasemap } from "./components/VectorBasemap";
 import LocationOffBanner from "./components/LocationOffBanner";
-import { Map as MapIcon, Wifi, WifiOff, UserRound, Menu, X } from "lucide-react";
+import GpsBadge from "./components/GpsBadge";
+import { Map as MapIcon, WifiOff, UserRound, Menu, X } from "lucide-react";
 import { MapControls } from "./components/MapControls";
 import { MapController } from "./components/MapController";
 import { RouteControl } from "./components/RouteControl";
@@ -1015,17 +1016,7 @@ function App() {
                   <UserRound aria-hidden className="h-5 w-5 text-blue-600" />
                 )}
               </button>
-              {/* Online is the normal state, so only the offline badge needs attention. */}
-              <span
-                role="status"
-                title={isOnline ? "Online" : "Offline: saved trips and cached maps still work"}
-                className={`flex h-9 w-9 items-center justify-center rounded-full bg-white/80 ${
-                  isOnline ? "text-green-600" : "text-amber-600"
-                }`}
-              >
-                {isOnline ? <Wifi aria-hidden className="h-4 w-4" /> : <WifiOff aria-hidden className="h-4 w-4" />}
-                <span className="sr-only">{isOnline ? "Online" : "Offline"}</span>
-              </span>
+              <GpsBadge gps={gps} locationData={locationData} onRetry={retryGps} />
             </div>
           </div>
         </div>
@@ -1440,6 +1431,7 @@ function App() {
         }}
         activePanel={showSheet ? activeTab : exploring ? "explore" : null}
         signedIn={!!auth.user}
+        online={isOnline}
         userId={auth.user?.id ?? null}
         onExplore={startExplore}
         onPeople={() => {
