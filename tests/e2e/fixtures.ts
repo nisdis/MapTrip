@@ -5,16 +5,29 @@ export async function isolate(context: BrowserContext) {
   await context.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (r) => r.abort());
 }
 
-/** Replaces the browser's GPS with fixes the test sends: window.__fix(lat, lng, tSeconds, speed?, alt?). */
+/**
+ * Replaces the browser's GPS with fixes the test sends: window.__fix(lat, lng, tSeconds, speed?, alt?).
+ * window.__gpsError(code) fails it (1 not allowed, 2 location off); window.__watches counts starts.
+ */
 export async function fakeGps(context: BrowserContext) {
   await context.addInitScript(() => {
     let cb: PositionCallback | null = null;
-    const w = window as unknown as { __t0: number; __fix: (...a: (number | null)[]) => void };
-    w.__t0 = Date.now();
-    navigator.geolocation.watchPosition = (ok) => {
-      cb = ok;
-      return 1;
+    let fail: PositionErrorCallback | null | undefined = null;
+    const w = window as unknown as {
+      __t0: number;
+      __watches: number;
+      __fix: (...a: (number | null)[]) => void;
+      __gpsError: (code: number) => void;
     };
+    w.__t0 = Date.now();
+    w.__watches = 0;
+    navigator.geolocation.watchPosition = (ok, err) => {
+      cb = ok;
+      fail = err;
+      w.__watches++;
+      return w.__watches;
+    };
+    w.__gpsError = (code) => fail?.({ code, message: code === 1 ? "User denied Geolocation" : "Position unavailable" } as GeolocationPositionError);
     navigator.geolocation.clearWatch = () => {};
     navigator.geolocation.getCurrentPosition = (ok) =>
       ok({ coords: { latitude: 12.97, longitude: 77.6, accuracy: 6, speed: 0, altitude: 900, heading: 0 }, timestamp: Date.now() } as GeolocationPosition);

@@ -40,6 +40,7 @@ const test = base.extend({
             };
           }
           if (msg.type === "batteryStatus") return cfg.battery ?? { unrestricted: true };
+          if (msg.type === "gpsStatus") return cfg.gps ? { status: cfg.gps } : { ok: true };
           return { ok: true };
         },
       };
@@ -179,4 +180,27 @@ test("the website tells Android this app may open its links", async ({ request }
   const body = await res.json();
   expect(body[0].target.package_name).toBe("com.recordmytrip.map");
   expect(body[0].relation).toContain("delegate_permission/common.handle_all_urls");
+});
+
+test("in the app: says when location is off, opens settings, and clears once GPS is back", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => localStorage.setItem("__fakeApp", JSON.stringify({ gps: "off" })));
+  await page.reload();
+  await page.waitForSelector(".leaflet-container");
+  const banner = page.getByRole("alert").filter({ hasText: "Location is off" });
+  await expect(banner).toBeVisible();
+
+  await banner.getByRole("button", { name: "Open settings" }).click();
+  await banner.getByRole("button", { name: "Try again" }).click();
+  await expect.poll(async () => (await appLog(page)).map((m) => m.type)).toEqual(
+    expect.arrayContaining(["gpsStatus", "openLocationSettings", "retryGps"]),
+  );
+
+  // The app says GPS started, and the first fix arrives.
+  await page.evaluate(() => (window as unknown as { __rmtReceive: (m: unknown) => void }).__rmtReceive({ type: "gps", status: "on" }));
+  await expect(banner).toBeHidden();
+  await page.evaluate(() => (window as unknown as { __rmtReceive: (m: unknown) => void }).__rmtReceive({ type: "gps", status: "denied" }));
+  await expect(page.getByRole("alert").filter({ hasText: "Location isn't allowed" })).toBeVisible();
+  await send(page, fixes(0, 1));
+  await expect(page.getByRole("alert").filter({ hasText: "Location" })).toHaveCount(0);
 });

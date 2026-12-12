@@ -37,7 +37,7 @@ class WebShell extends StatefulWidget {
 
 class _WebShellState extends State<WebShell> with WidgetsBindingObserver {
   InAppWebViewController? _web;
-  late final GpsService _gps = GpsService(_onPosition);
+  late final GpsService _gps = GpsService(_onPosition, onStatus: _sendGps);
   FixBuffer? _buffer;
   File? _stateFile;
   late final BackgroundShare _live = BackgroundShare(
@@ -177,6 +177,21 @@ class _WebShellState extends State<WebShell> with WidgetsBindingObserver {
     if (_foreground) _sendFixes([fix]);
   }
 
+  /// Tells the page whether GPS is on, off or not allowed.
+  Future<void> _sendGps(GpsStatus status) async {
+    final web = _web;
+    if (web == null) return;
+    if (!isTrustedOrigin(await web.getUrl())) return;
+    final msg = jsonEncode({'type': 'gps', 'status': status.name});
+    try {
+      await web.evaluateJavascript(
+        source: 'window.__rmtReceive && window.__rmtReceive($msg);',
+      );
+    } catch (_) {
+      // page not ready: it asks with "gpsStatus" when it loads
+    }
+  }
+
   Future<void> _sendFixes(List<Fix> fixes) async {
     final web = _web;
     if (web == null || fixes.isEmpty) return;
@@ -217,6 +232,14 @@ class _WebShellState extends State<WebShell> with WidgetsBindingObserver {
           'device': await _phone.device(),
           'battery': {'unrestricted': await _phone.batteryUnrestricted()},
         };
+      case 'gpsStatus':
+        return {'status': _gps.status.name};
+      case 'retryGps':
+        await _gps.retry();
+        return {'status': _gps.status.name};
+      case 'openLocationSettings':
+        await Geolocator.openLocationSettings();
+        return {'ok': true};
       case 'batteryStatus':
         return {'unrestricted': await _phone.batteryUnrestricted()};
       case 'openBatterySettings':

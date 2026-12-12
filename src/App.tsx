@@ -2,6 +2,7 @@ import { useCallback, useState, useEffect, useRef, useMemo } from "react";
 import { MapContainer, Marker, Polyline } from "react-leaflet";
 import { NearbyMarkers } from "./components/NearbyMarkers";
 import { VectorBasemap } from "./components/VectorBasemap";
+import LocationOffBanner from "./components/LocationOffBanner";
 import { Map as MapIcon, Wifi, WifiOff, UserRound, Menu, X } from "lucide-react";
 import { MapControls } from "./components/MapControls";
 import { MapController } from "./components/MapController";
@@ -133,7 +134,7 @@ function App() {
   const [routeShown, setRouteShown] = useState(false);
   const [storedPath, setStoredPath] = useState<[number, number][] | null>(null);
   const [destination, setDestination] = useState<SearchResult | null>(null);
-  const { locationData, error, subscribe, attachApp } = useLocationTracking();
+  const { locationData, error, gps, retry: retryGps, subscribe, attachApp } = useLocationTracking();
   const hasCenteredOnUser = useRef(false);
   const [trips, setTrips] = useState<Trip[]>([]);
   const [viewTrip, setViewTrip] = useState<Trip | null>(null);
@@ -879,6 +880,8 @@ function App() {
   }, []);
 
   const handleResetView = useCallback(() => {
+    // No location yet: ask for GPS again (it may have just been switched on).
+    if (!locationData || gps !== "on") retryGps();
     if (locationData) {
       setCenter(locationData.position);
       setZoom(15);
@@ -889,7 +892,7 @@ function App() {
     setSelectedLocation(null);
     setFollow(true);
     setResetMap((n) => n + 1);
-  }, [locationData]);
+  }, [locationData, gps, retryGps]);
 
   const handleSelectOrigin = useCallback((result: SearchResult) => {
     setStoredPath(null);
@@ -1413,11 +1416,10 @@ function App() {
 
       <VideoProgress />
 
+      <div className="pointer-events-none fixed left-4 right-20 top-[7.75rem] z-20 flex flex-col items-start gap-2">
+        <LocationOffBanner gps={gps} onRetry={retryGps} />
       {!isOnline && !isRecorderActive && (
-        <div
-          role="status"
-          className="pointer-events-none fixed left-4 right-20 top-[7.75rem] z-20 flex justify-start"
-        >
+        <div role="status" className="flex justify-start">
           <p className="flex max-w-md items-start gap-2 rounded-xl bg-asphalt/90 px-3 py-2 text-xs text-paper shadow-lg">
             <WifiOff aria-hidden className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
             <span>
@@ -1427,6 +1429,7 @@ function App() {
           </p>
         </div>
       )}
+      </div>
 
       <SideMenu
         isOpen={showMoreMenu}

@@ -73,9 +73,18 @@ type AppMessage =
   | { type: "saveFile"; name: string; mime: string; text: string }
   | { type: "openBatterySettings" }
   | { type: "openAppSettings" }
-  | { type: "camera" };
+  | { type: "camera" }
+  | { type: "gpsStatus" }
+  | { type: "retryGps" }
+  | { type: "openLocationSettings" };
 
-type Incoming = { type: "fixes"; fixes: NativeFix[] } | { type: "resumed" };
+/** App 1.0.5+: is the app's GPS running, or is location off / not allowed? */
+export type NativeGpsStatus = "idle" | "on" | "off" | "denied";
+
+type Incoming =
+  | { type: "fixes"; fixes: NativeFix[] }
+  | { type: "resumed" }
+  | { type: "gps"; status: NativeGpsStatus };
 
 interface FlutterWindow {
   flutter_inappwebview?: { callHandler: (name: string, ...args: unknown[]) => Promise<unknown> };
@@ -169,4 +178,9 @@ export async function askCamera(): Promise<CameraAccess> {
 /** The app's page in Android settings (to turn the camera back on). */
 export async function openAppSettings(): Promise<void> {
   await callApp({ type: "openAppSettings" });
+}
+
+/** App 1.0.5+: opens the phone's location settings (to switch location on). */
+export async function openLocationSettings(): Promise<void> {
+  await callApp({ type: "openLocationSettings" });
 }
